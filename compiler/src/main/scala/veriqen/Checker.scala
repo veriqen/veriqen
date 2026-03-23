@@ -1,0 +1,660 @@
+package veriqen
+
+import scala.collection.mutable
+import scala.util.boundary
+import scala.util.boundary.break
+
+object Checker:
+  def check(module: Module): Either[VeriqenError, CheckedModule] =
+    val collector = new Collector(module.name)
+    for
+      signatureEnv <- collector.collect(module)
+      checker = new Checker(module.name, signatureEnv)
+      typedVals <- checker.checkTopVals(module.vals)
+      typedDefs <- checker.checkDefs(module.defs)
+      entities = collector.entities ++ typedVals.map(tv => Entity("val", tv.name, tv.entityId, module.name, tv.tpe.render, Set.empty)) ++
+        typedDefs.map(td => Entity("def", td.name, td.entityId, module.name, td.returnType.render, td.declaredEffects))
+    yield CheckedModule(module, typedDefs, typedVals, entities)
+
+  def resolveTypeRefStatic(typeRef: TypeRef, typeParams: Set[String]): Type =
+    typeRef.name match
+      case "Int" => IntType
+      case "Bool" => BoolType
+      case "Unit" => UnitType
+      case name if typeParams.contains(name) => GenericType(name)
+      case other => NamedType(other, typeRef.args.map(resolveTypeRefStatic(_, typeParams)))
+
+  private final case class BuiltinSig(id: String, params: List[Type], result: Type, effects: Set[String])
+  private final case class EnumInfo(name: String, typeParams: List[String], cases: Map[String, CtorSig])
+  private final case class CtorSig(id: String, enumName: String, typeParams: List[String], fields: List[Type])
+  private final case class DefSig(id: String, name: String, typeParams: List[String], params: List[Type], result: Type, effects: Set[String])
+  private final case class ValSig(id: String, name: String, tpe: Type)
+  private final case class SignatureEnv(
+      enums: Map[String, EnumInfo],
+      defs: Map[String, DefSig],
+      vals: Map[String, ValSig],
+      builtins: Map[String, BuiltinSig]
+  )
+
+  private final class Collector(moduleName: String):
+    private val entityBuffer = mutable.ListBuffer.empty[Entity]
+
+    def entities: List[Entity] = entityBuffer.toList
+
+    def collect(module: Module): Either[VeriqenError, SignatureEnv] =
+      boundary:
+        val enumMap = mutable.LinkedHashMap.empty[String, EnumInfo]
+        val defMap = mutable.LinkedHashMap.empty[String, DefSig]
+        val valMap = mutable.LinkedHashMap.empty[String, ValSig]
+
+        for enumDef <- module.enums do
+          if enumMap.contains(enumDef.name) then
+            break(Left(duplicate("enum", enumDef.name, enumDef.span)))
+          val ctorMap = mutable.LinkedHashMap.empty[String, CtorSig]
+          entityBuffer += Entity("enum", enumDef.name, enumId(moduleName, enumDef.name), moduleName, enumDef.name, Set.empty)
+          for enumCase <- enumDef.cases do
+            if ctorMap.contains(enumCase.name) then
+              break(Left(duplicate("constructor", enumCase.name, enumCase.span)))
+            val fields = enumCase.fields.map(field => resolveTypeRefStatic(field.tpe, enumDef.typeParams.toSet))
+            val ctor = CtorSig(ctorId(moduleName, enumDef.name, enumCase.name), enumDef.name, enumDef.typeParams, fields)
+            ctorMap += enumCase.name -> ctor
+            entityBuffer += Entity(
+              "constructor",
+              enumCase.name,
+              ctor.id,
+              moduleName,
+              s"${enumDef.name}[${enumDef.typeParams.mkString(", ")}]",
+              Set.empty
+            )
+          enumMap += enumDef.name -> EnumInfo(enumDef.name, enumDef.typeParams, ctorMap.toMap)
+
+        for topVal <- module.vals do
+          if valMap.contains(topVal.name) || defMap.contains(topVal.name) then
+            break(Left(duplicate("top-level name", topVal.name, topVal.span)))
+          valMap += topVal.name -> ValSig(valId(moduleName, topVal.name), topVal.name, resolveTypeRefStatic(topVal.tpe, Set.empty))
+
+        for defDef <- module.defs do
+          if defMap.contains(defDef.name) || valMap.contains(defDef.name) then
+            break(Left(duplicate("top-level name", defDef.name, defDef.span)))
+          val paramTypes = defDef.params.map(param => resolveTypeRefStatic(param.tpe, defDef.typeParams.toSet))
+          val resultType = resolveTypeRefStatic(defDef.returnType, defDef.typeParams.toSet)
+          defMap += defDef.name -> DefSig(
+            defId(moduleName, defDef.name),
+            defDef.name,
+            defDef.typeParams,
+            paramTypes,
+            resultType,
+            defDef.declaredEffects.toSet
+          )
+
+        Right(
+          SignatureEnv(
+            enumMap.toMap,
+            defMap.toMap,
+            valMap.toMap,
+            builtins(moduleName)
+          )
+        )
+
+    private def duplicate(kind: String, name: String, span: Span): VeriqenError =
+      VeriqenError(
+        "type.duplicate-definition",
+        ErrorCategory.Type,
+        s"Duplicate $kind '$name'",
+        Some(span)
+      )
+
+  private final case class LocalBinding(tpe: Type, id: String)
+  private final case class Env(
+      moduleName: String,
+      signatures: SignatureEnv,
+      locals: Map[String, LocalBinding],
+      currentTypeParams: Set[String]
+  )
+
+  private final case class InferResult(expr: TypedExpr, effects: Set[String], callees: Set[String])
+
+  private final class TypeContext:
+    private var nextId = 0
+    private val subst = mutable.Map.empty[Int, Type]
+
+    def freshVar(): Type =
+      val id = nextId
+      nextId += 1
+      InferType(id)
+
+    def applySubst(tpe: Type): Type =
+      prune(tpe)
+
+    def unify(left: Type, right: Type, span: Span): Either[VeriqenError, Unit] =
+      val l = prune(left)
+      val r = prune(right)
+      (l, r) match
+        case (InferType(id), other) => bind(id, other, span)
+        case (other, InferType(id)) => bind(id, other, span)
+        case (GenericType(a), GenericType(b)) if a == b => Right(())
+        case (IntType, IntType) => Right(())
+        case (BoolType, BoolType) => Right(())
+        case (UnitType, UnitType) => Right(())
+        case (NamedType(ln, la), NamedType(rn, ra)) if ln == rn && la.length == ra.length =>
+          unifyAll(la.zip(ra), span)
+        case _ =>
+          Left(
+            VeriqenError(
+              "type.unification-failed",
+              ErrorCategory.Type,
+              s"Cannot unify ${l.render} with ${r.render}",
+              Some(span)
+            )
+          )
+
+    private def bind(id: Int, tpe: Type, span: Span): Either[VeriqenError, Unit] =
+      val pruned = prune(tpe)
+      if pruned == InferType(id) then Right(())
+      else if occurs(id, pruned) then
+        Left(
+          VeriqenError(
+            "type.occurs-check",
+            ErrorCategory.Type,
+            s"Infinite type involving ${pruned.render}",
+            Some(span)
+          )
+        )
+      else
+        subst += id -> pruned
+        Right(())
+
+    private def occurs(id: Int, tpe: Type): Boolean =
+      prune(tpe) match
+        case InferType(other) => id == other
+        case NamedType(_, args) => args.exists(occurs(id, _))
+        case _ => false
+
+    private def unifyAll(pairs: List[(Type, Type)], span: Span): Either[VeriqenError, Unit] =
+      pairs.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+        case (Right(_), (l, r)) => unify(l, r, span)
+        case (left @ Left(_), _) => left
+      }
+
+    private def prune(tpe: Type): Type =
+      tpe match
+        case InferType(id) if subst.contains(id) =>
+          val updated = prune(subst(id))
+          subst.update(id, updated)
+          updated
+        case NamedType(name, args) =>
+          NamedType(name, args.map(prune))
+        case other => other
+
+  private final class Checker(moduleName: String, signatures: SignatureEnv):
+    private val builtinsByName = signatures.builtins
+
+    def checkTopVals(vals: List[TopValDef]): Either[VeriqenError, List[TypedTopVal]] =
+      vals.foldLeft[Either[VeriqenError, List[TypedTopVal]]](Right(Nil)) {
+        case (Right(acc), topVal) =>
+          checkTopVal(topVal).map(acc :+ _)
+        case (left @ Left(_), _) => left
+      }
+
+    def checkDefs(defs: List[DefDef]): Either[VeriqenError, List[TypedDef]] =
+      defs.foldLeft[Either[VeriqenError, List[TypedDef]]](Right(Nil)) {
+        case (Right(acc), defDef) =>
+          checkDef(defDef).map(acc :+ _)
+        case (left @ Left(_), _) => left
+      }
+
+    private def baseEnv(typeParams: Set[String]): Env =
+      Env(moduleName, signatures, Map.empty, typeParams)
+
+    private def checkTopVal(topVal: TopValDef): Either[VeriqenError, TypedTopVal] =
+      val ctx = new TypeContext
+      val env = baseEnv(Set.empty)
+      for
+        inferred <- inferExpr(env, topVal.expr, ctx)
+        expected = resolveTypeRefStatic(topVal.tpe, Set.empty)
+        _ <- ctx.unify(inferred.expr.tpe, expected, topVal.span)
+        effects = inferred.effects
+        _ <- ensureEffectsSubset(topVal.name, effects, Set.empty, topVal.span)
+      yield TypedTopVal(topVal.name, valId(moduleName, topVal.name), ctx.applySubst(expected), normalizeExpr(inferred.expr, ctx))
+
+    private def checkDef(defDef: DefDef): Either[VeriqenError, TypedDef] =
+      val ctx = new TypeContext
+      val paramTypes = defDef.params.map(param => resolveTypeRefStatic(param.tpe, defDef.typeParams.toSet))
+      val expectedReturn = resolveTypeRefStatic(defDef.returnType, defDef.typeParams.toSet)
+      val locals = defDef.params.zip(paramTypes).map { case (param, tpe) =>
+        param.name -> LocalBinding(tpe, localId(moduleName, param.name, param.span))
+      }.toMap
+      val env = Env(moduleName, signatures, locals, defDef.typeParams.toSet)
+      for
+        inferred <- inferExpr(env, defDef.body, ctx)
+        _ <- ctx.unify(inferred.expr.tpe, expectedReturn, defDef.body.span)
+        inferredEffects = inferred.effects
+        _ <- ensureEffectsSubset(defDef.name, inferredEffects, defDef.declaredEffects.toSet, defDef.span)
+      yield TypedDef(
+        defDef.name,
+        defId(moduleName, defDef.name),
+        defDef.typeParams,
+        defDef.params,
+        ctx.applySubst(expectedReturn),
+        defDef.declaredEffects.toSet,
+        inferredEffects,
+        normalizeExpr(inferred.expr, ctx),
+        inferred.callees
+      )
+
+    private def ensureEffectsSubset(
+        owner: String,
+        inferred: Set[String],
+        declared: Set[String],
+        span: Span
+    ): Either[VeriqenError, Unit] =
+      val unexpected = inferred.diff(declared)
+      if unexpected.isEmpty then Right(())
+      else
+        Left(
+          VeriqenError(
+            "effect.undeclared-effect",
+            ErrorCategory.Effect,
+            s"$owner uses undeclared effects: ${unexpected.toList.sorted.mkString(", ")}",
+            Some(span)
+          )
+        )
+
+    private def inferExpr(env: Env, expr: Expr, ctx: TypeContext): Either[VeriqenError, InferResult] =
+      expr match
+        case IntExpr(value, span) =>
+          Right(InferResult(TypedInt(value, IntType, Set.empty, span), Set.empty, Set.empty))
+        case BoolExpr(value, span) =>
+          Right(InferResult(TypedBool(value, BoolType, Set.empty, span), Set.empty, Set.empty))
+        case UnitExpr(span) =>
+          Right(InferResult(TypedUnit(UnitType, Set.empty, span), Set.empty, Set.empty))
+        case NameExpr(name, span) =>
+          inferName(env, name, span, ctx)
+        case CallExpr(target, args, span) =>
+          inferCall(env, target, args, span, ctx)
+        case BinaryExpr(op, left, right, span) =>
+          inferBinary(env, op, left, right, span, ctx)
+        case BlockExpr(statements, result, span) =>
+          inferBlock(env, statements, result, span, ctx)
+        case MatchExpr(scrutinee, cases, span) =>
+          inferMatch(env, scrutinee, cases, span, ctx)
+
+    private def inferName(env: Env, name: String, span: Span, ctx: TypeContext): Either[VeriqenError, InferResult] =
+      env.locals.get(name) match
+        case Some(local) =>
+          Right(InferResult(TypedName(name, local.id, ctx.applySubst(local.tpe), Set.empty, span), Set.empty, Set.empty))
+        case None =>
+          env.signatures.vals.get(name) match
+            case Some(topVal) =>
+              Right(InferResult(TypedName(name, topVal.id, ctx.applySubst(topVal.tpe), Set.empty, span), Set.empty, Set.empty))
+            case None =>
+              zeroArgCtor(env, name, span, ctx).getOrElse(unknownName(name, span))
+
+    private def inferCall(
+        env: Env,
+        target: Expr,
+        args: List[Expr],
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      target match
+        case NameExpr(name, targetSpan) =>
+          inferCallByName(env, name, args, Span(targetSpan.start, span.end), ctx)
+        case _ =>
+          Left(
+            VeriqenError(
+              "type.unsupported-call-target",
+              ErrorCategory.Type,
+              "Only named functions and constructors can be called in v0",
+              Some(target.span)
+            )
+          )
+
+    private def inferCallByName(
+        env: Env,
+        name: String,
+        args: List[Expr],
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      env.signatures.defs.get(name) match
+        case Some(sig) =>
+          inferCallable(env, name, sig.id, sig.typeParams, sig.params, sig.result, sig.effects, args, span, ctx)
+        case None =>
+          findCtor(name) match
+            case Some(sig) =>
+              inferCallable(
+                env,
+                name,
+                sig.id,
+                sig.typeParams,
+                sig.fields,
+                NamedType(sig.enumName, sig.typeParams.map(GenericType.apply)),
+                Set.empty,
+                args,
+                span,
+                ctx
+              )
+            case None =>
+              builtinsByName.get(name) match
+                case Some(sig) =>
+                  inferCallable(env, name, sig.id, Nil, sig.params, sig.result, sig.effects, args, span, ctx)
+                case None =>
+                  unknownName(name, span)
+
+    private def inferCallable(
+        env: Env,
+        name: String,
+        targetId: String,
+        typeParams: List[String],
+        paramTypes: List[Type],
+        resultType: Type,
+        targetEffects: Set[String],
+        args: List[Expr],
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      if args.length != paramTypes.length then
+        Left(
+          VeriqenError(
+            "type.arity-mismatch",
+            ErrorCategory.Type,
+            s"$name expects ${paramTypes.length} arguments but got ${args.length}",
+            Some(span)
+          )
+        )
+      else
+        val mapping = typeParams.map(_ -> ctx.freshVar()).toMap
+        val instantiatedParams = paramTypes.map(instantiate(_, mapping))
+        val instantiatedResult = instantiate(resultType, mapping)
+        inferArgs(env, args, ctx).flatMap { inferredArgs =>
+          val argPairs = inferredArgs.map(_.expr.tpe).zip(instantiatedParams)
+          argPairs.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+            case (Right(_), (actual, expected)) => ctx.unify(actual, expected, span)
+            case (left @ Left(_), _) => left
+          }.map { _ =>
+            val normalizedArgs = inferredArgs.map(r => normalizeExpr(r.expr, ctx))
+            val argEffects = inferredArgs.flatMap(_.effects).toSet
+            val allEffects = argEffects ++ targetEffects
+            val allCallees = inferredArgs.flatMap(_.callees).toSet + targetId
+            InferResult(
+              TypedCall(name, targetId, normalizedArgs, ctx.applySubst(instantiatedResult), allEffects, span),
+              allEffects,
+              allCallees
+            )
+          }
+        }
+
+    private def inferArgs(env: Env, args: List[Expr], ctx: TypeContext): Either[VeriqenError, List[InferResult]] =
+      args.foldLeft[Either[VeriqenError, List[InferResult]]](Right(Nil)) {
+        case (Right(acc), expr) => inferExpr(env, expr, ctx).map(acc :+ _)
+        case (left @ Left(_), _) => left
+      }
+
+    private def inferBinary(
+        env: Env,
+        op: String,
+        left: Expr,
+        right: Expr,
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      for
+        l <- inferExpr(env, left, ctx)
+        r <- inferExpr(env, right, ctx)
+        resultType <- op match
+          case "+" | "-" | "*" =>
+            for
+              _ <- ctx.unify(l.expr.tpe, IntType, left.span)
+              _ <- ctx.unify(r.expr.tpe, IntType, right.span)
+            yield IntType
+          case "==" =>
+            for
+              _ <- ctx.unify(l.expr.tpe, r.expr.tpe, span)
+            yield BoolType
+          case other =>
+            Left(
+              VeriqenError(
+                "type.unsupported-operator",
+                ErrorCategory.Type,
+                s"Unsupported operator '$other'",
+                Some(span)
+              )
+            )
+      yield
+        val effects = l.effects ++ r.effects
+        InferResult(
+          TypedBinary(op, normalizeExpr(l.expr, ctx), normalizeExpr(r.expr, ctx), ctx.applySubst(resultType), effects, span),
+          effects,
+          l.callees ++ r.callees
+        )
+
+    private def inferBlock(
+        env: Env,
+        statements: List[ValStmt],
+        result: Expr,
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      boundary:
+        val typedStatements = mutable.ListBuffer.empty[TypedValStmt]
+        var currentEnv = env
+        var blockEffects = Set.empty[String]
+        var callees = Set.empty[String]
+        for stmt <- statements do
+          inferExpr(currentEnv, stmt.expr, ctx) match
+            case Left(error) => break(Left(error))
+            case Right(inferred) =>
+              val finalType = ctx.applySubst(inferred.expr.tpe)
+              val bindingId = localId(env.moduleName, stmt.name, stmt.span)
+              typedStatements += TypedValStmt(stmt.name, finalType, normalizeExpr(inferred.expr, ctx), stmt.span)
+              currentEnv = currentEnv.copy(locals = currentEnv.locals + (stmt.name -> LocalBinding(finalType, bindingId)))
+              blockEffects ++= inferred.effects
+              callees ++= inferred.callees
+        inferExpr(currentEnv, result, ctx).map { inferredResult =>
+          val effects = blockEffects ++ inferredResult.effects
+          InferResult(
+            TypedBlock(typedStatements.toList, normalizeExpr(inferredResult.expr, ctx), ctx.applySubst(inferredResult.expr.tpe), effects, span),
+            effects,
+            callees ++ inferredResult.callees
+          )
+        }
+
+    private def inferMatch(
+        env: Env,
+        scrutinee: Expr,
+        cases: List[MatchCase],
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      for
+        scrutineeResult <- inferExpr(env, scrutinee, ctx)
+        result <- inferMatchCases(env, scrutineeResult, cases, ctx)
+      yield
+        val effects = scrutineeResult.effects ++ result.effects
+        InferResult(
+          TypedMatch(
+            normalizeExpr(scrutineeResult.expr, ctx),
+            result.typedCases,
+            ctx.applySubst(result.resultType),
+            effects,
+            span
+          ),
+          effects,
+          scrutineeResult.callees ++ result.callees
+        )
+
+    private final case class MatchCaseResult(
+        typedCases: List[TypedMatchCase],
+        resultType: Type,
+        effects: Set[String],
+        callees: Set[String]
+    )
+
+    private def inferMatchCases(
+        env: Env,
+        scrutinee: InferResult,
+        cases: List[MatchCase],
+        ctx: TypeContext
+    ): Either[VeriqenError, MatchCaseResult] =
+      boundary:
+        val typedCases = mutable.ListBuffer.empty[TypedMatchCase]
+        var commonType: Option[Type] = None
+        var effects = Set.empty[String]
+        var callees = Set.empty[String]
+
+        for matchCase <- cases do
+          inferPattern(env, scrutinee.expr.tpe, matchCase.pattern, ctx) match
+            case Left(error) => break(Left(error))
+            case Right((typedPattern, bindings)) =>
+              val extendedEnv = env.copy(locals = env.locals ++ bindings)
+              inferExpr(extendedEnv, matchCase.body, ctx) match
+                case Left(error) => break(Left(error))
+                case Right(bodyResult) =>
+                  commonType match
+                    case Some(existing) =>
+                      ctx.unify(existing, bodyResult.expr.tpe, matchCase.body.span) match
+                        case Left(error) => break(Left(error))
+                        case Right(_) => ()
+                    case None =>
+                      commonType = Some(bodyResult.expr.tpe)
+                  typedCases += TypedMatchCase(typedPattern, normalizeExpr(bodyResult.expr, ctx), matchCase.span)
+                  effects ++= bodyResult.effects
+                  callees ++= bodyResult.callees
+
+        Right(
+          MatchCaseResult(
+            typedCases.toList,
+            ctx.applySubst(commonType.getOrElse(UnitType)),
+            effects,
+            callees
+          )
+        )
+
+    private def inferPattern(
+        env: Env,
+        scrutineeType: Type,
+        pattern: Pattern,
+        ctx: TypeContext
+    ): Either[VeriqenError, (TypedPattern, Map[String, LocalBinding])] =
+      pattern match
+        case WildcardPattern(_) =>
+          Right(TypedWildcardPattern(ctx.applySubst(scrutineeType)) -> Map.empty)
+        case NamePattern(name, span) =>
+          val finalType = ctx.applySubst(scrutineeType)
+          Right(TypedNamePattern(name, finalType) -> Map(name -> LocalBinding(finalType, localId(env.moduleName, name, span))))
+        case IntPattern(value, span) =>
+          ctx.unify(scrutineeType, IntType, span).map(_ => TypedLiteralPattern("int", value.toString, IntType) -> Map.empty)
+        case BoolPattern(value, span) =>
+          ctx.unify(scrutineeType, BoolType, span).map(_ => TypedLiteralPattern("bool", value.toString, BoolType) -> Map.empty)
+        case UnitPattern(span) =>
+          ctx.unify(scrutineeType, UnitType, span).map(_ => TypedLiteralPattern("unit", "()", UnitType) -> Map.empty)
+        case ConstructorPattern(name, args, span) =>
+          findCtor(name) match
+            case None =>
+              Left(
+                VeriqenError(
+                  "type.unknown-constructor",
+                  ErrorCategory.Type,
+                  s"Unknown constructor '$name'",
+                  Some(span)
+                )
+              )
+            case Some(sig) =>
+              if sig.fields.length != args.length then
+                Left(
+                  VeriqenError(
+                    "type.pattern-arity-mismatch",
+                    ErrorCategory.Type,
+                    s"Constructor '$name' expects ${sig.fields.length} pattern arguments but got ${args.length}",
+                    Some(span)
+                  )
+                )
+              else
+                val mapping = sig.typeParams.map(_ -> ctx.freshVar()).toMap
+                val resultType = instantiate(NamedType(sig.enumName, sig.typeParams.map(GenericType.apply)), mapping)
+                ctx.unify(scrutineeType, resultType, span).flatMap { _ =>
+                  val bound = mutable.LinkedHashMap.empty[String, LocalBinding]
+                  val typedArgs = mutable.ListBuffer.empty[TypedPattern]
+                  val fieldTypes = sig.fields.map(instantiate(_, mapping))
+                  args.zip(fieldTypes).foldLeft[Either[VeriqenError, Unit]](Right(())) {
+                    case (Right(_), (argPattern, fieldType)) =>
+                      inferPattern(env, fieldType, argPattern, ctx) match
+                        case Left(error) => Left(error)
+                        case Right((typedArg, bindings)) =>
+                          typedArgs += typedArg
+                          bound ++= bindings
+                          Right(())
+                    case (left @ Left(_), _) => left
+                  }.map(_ => TypedConstructorPattern(name, typedArgs.toList, ctx.applySubst(resultType)) -> bound.toMap)
+                }
+
+    private def normalizeExpr(expr: TypedExpr, ctx: TypeContext): TypedExpr =
+      expr match
+        case TypedInt(value, tpe, effects, span) =>
+          TypedInt(value, ctx.applySubst(tpe), effects, span)
+        case TypedBool(value, tpe, effects, span) =>
+          TypedBool(value, ctx.applySubst(tpe), effects, span)
+        case TypedUnit(tpe, effects, span) =>
+          TypedUnit(ctx.applySubst(tpe), effects, span)
+        case TypedName(name, resolvedId, tpe, effects, span) =>
+          TypedName(name, resolvedId, ctx.applySubst(tpe), effects, span)
+        case TypedCall(target, targetId, args, tpe, effects, span) =>
+          TypedCall(target, targetId, args.map(normalizeExpr(_, ctx)), ctx.applySubst(tpe), effects, span)
+        case TypedBinary(op, left, right, tpe, effects, span) =>
+          TypedBinary(op, normalizeExpr(left, ctx), normalizeExpr(right, ctx), ctx.applySubst(tpe), effects, span)
+        case TypedBlock(statements, result, tpe, effects, span) =>
+          TypedBlock(
+            statements.map(stmt => stmt.copy(tpe = ctx.applySubst(stmt.tpe), expr = normalizeExpr(stmt.expr, ctx))),
+            normalizeExpr(result, ctx),
+            ctx.applySubst(tpe),
+            effects,
+            span
+          )
+        case TypedMatch(scrutinee, cases, tpe, effects, span) =>
+          TypedMatch(
+            normalizeExpr(scrutinee, ctx),
+            cases.map(c => c.copy(body = normalizeExpr(c.body, ctx))),
+            ctx.applySubst(tpe),
+            effects,
+            span
+          )
+
+    private def zeroArgCtor(env: Env, name: String, span: Span, ctx: TypeContext): Option[Either[VeriqenError, InferResult]] =
+      findCtor(name).filter(_.fields.isEmpty).map { sig =>
+        val mapping = sig.typeParams.map(_ -> ctx.freshVar()).toMap
+        val result = instantiate(NamedType(sig.enumName, sig.typeParams.map(GenericType.apply)), mapping)
+        Right(InferResult(TypedName(name, sig.id, ctx.applySubst(result), Set.empty, span), Set.empty, Set.empty))
+      }
+
+    private def unknownName(name: String, span: Span): Either[VeriqenError, InferResult] =
+      Left(
+        VeriqenError(
+          "type.unknown-name",
+          ErrorCategory.Type,
+          s"Unknown name '$name'",
+          Some(span)
+        )
+      )
+
+    private def instantiate(tpe: Type, mapping: Map[String, Type]): Type =
+      tpe match
+        case GenericType(name) => mapping.getOrElse(name, tpe)
+        case NamedType(name, args) => NamedType(name, args.map(instantiate(_, mapping)))
+        case other => other
+
+    private def findCtor(name: String): Option[CtorSig] =
+      signatures.enums.valuesIterator.flatMap(_.cases.get(name)).toSeq.headOption
+
+  private def builtins(moduleName: String): Map[String, BuiltinSig] =
+    Map(
+      "printInt" -> BuiltinSig("builtin::printInt", List(IntType), UnitType, Set("Io"))
+    )
+
+  def moduleId(moduleName: String): String = s"module::$moduleName"
+  def enumId(moduleName: String, name: String): String = s"enum::$moduleName::$name"
+  def ctorId(moduleName: String, enumName: String, name: String): String = s"ctor::$moduleName::$enumName::$name"
+  def defId(moduleName: String, name: String): String = s"def::$moduleName::$name"
+  def valId(moduleName: String, name: String): String = s"val::$moduleName::$name"
+  def localId(moduleName: String, name: String, span: Span): String =
+    s"local::$moduleName::$name@${span.start.line}:${span.start.column}"

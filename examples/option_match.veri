@@ -1,0 +1,15 @@
+enum Option[A] {
+  case Some(value: A)
+  case None
+}
+
+def unwrapOrZero(value: Option[Int]): Int =
+  value match {
+    case Some(x) => x
+    case None => 0
+  }
+
+def main(): Int = {
+  val data = Some(41);
+  unwrapOrZero(data) + 1
+}

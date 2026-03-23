@@ -1,0 +1,171 @@
+# AGENTS.md instructions for /home/mizushima/repo/olang
+
+<INSTRUCTIONS>
+This repository inherits the general persona and memory guidance from
+`/home/mizushima/repo/AGENTS.md`.
+
+## Local defaults
+
+- Design documents are written in English by default to support global adoption.
+
+## Session memories
+
+### 2026-03-23: olang vision
+
+- Kouta proposed `olang`, a new language built around the idea that the language and its
+  implementation should be self-maintained by AI rather than depend on ongoing human
+  maintenance.
+- The core design question was not only how to compile to native code, but what properties
+  a language and toolchain must have so automated maintenance does not destroy meaning,
+  safety, or compatibility.
+- Kouta explicitly set the default audience as global, so design documents in this
+  repository should default to English.
+
+### 2026-03-23: AI maintainer interface insight
+
+- Kouta pointed out that an AI-only-maintained language cannot be achieved by language
+  design alone.
+- The project also needs AI-readable explainer documents and machine-queryable APIs for AI
+  contributors and maintainers.
+- That means maintainer-facing documentation is part of the language platform itself, not
+  an afterthought.
+
+### 2026-03-23: naming issue
+
+- Kouta noticed that `olang` is already taken as an org name, so the project needs a new
+  globally usable name before wider rollout.
+
+### 2026-03-23: ecosystem thesis
+
+- Kouta articulated the larger bet behind the project: if we build a language and
+  environment that AI can maintain well, the resulting ecosystem may eventually outperform
+  human-maintained ecosystems in quality and speed of evolution.
+
+### 2026-03-23: naming direction
+
+- Kouta added that the project name should be hard to collide with on Google, so a coined
+  name derived from English roots is preferable to an existing plain dictionary word.
+
+### 2026-03-23: Japanese nuance in naming
+
+- Kouta also wanted the project name to carry a subtle Japanese flavor, as long as it
+  remains globally readable and searchable.
+
+### 2026-03-24: naming phonetics
+
+- Kouta felt that names ending in `-ra` sound slightly unnatural for this project, so the
+  naming search should prefer other endings.
+
+### 2026-03-24: naming shortlist directions
+
+- Kouta chose to explore two naming directions in particular: "hardcore / PL-like" and
+  "subtly Japanese but globally readable".
+
+### 2026-03-24: Verion collision
+
+- Kouta found that `Verion` appears to collide with a cataract-related product name, so
+  the project should preserve the `verify + version` idea while moving away from that
+  exact spelling and likely away from the `-ion` ending too.
+
+### 2026-03-24: name chosen
+
+- Kouta first chose an earlier tentative name, then switched to `Veriqen` after checking
+  search and GitHub availability more carefully.
+- `Veriqen` keeps the `verify + version` flavor that mattered to him while staying coined,
+  searchable, and less collision-prone.
+
+### 2026-03-24: file extension
+
+- Kouta first tried a shorter extension, but later changed the source-file extension to
+  `.veri` because `.ver` felt too close to "version" and `Veriqen` deserved a cleaner
+  suffix.
+
+### 2026-03-24: AI and language-design authority
+
+- Kouta argued that it was a mistake for humans to keep maintaining languages manually in
+  such a piecemeal way, and that humans should ultimately cede much of the status of
+  language design to AI.
+- He also pointed out that, in programming languages already, AI may now exceed most human
+  specialists in breadth of knowledge; the harder remaining question is which goals and
+  tradeoffs humans still need to set politically or constitutionally.
+
+### 2026-03-24: human-facing surface
+
+- Kouta noted that a human-comprehensible surface language is still necessary for "stupid
+  Homo sapiens" users, and that this human-facing surface may remain one of the places
+  where human judgment still matters most.
+
+### 2026-03-24: humor and cognitive limits
+
+- Kouta laughed at his own phrase "for Homo sapiens", but the point underneath it was
+  serious: human cognitive limits are far lower than AI's, so the surface layer must still
+  be designed around human readability and bounded attention.
+
+### 2026-03-24: PL handing over the torch
+
+- Kouta joked that there is something beautiful about PL people themselves delivering the
+  final rites to the old human-centered practice of programming language creation.
+
+### 2026-03-24: the beauty of leaving
+
+- Kouta said the aesthetic really lands for him: humanity's final job may be to design how
+  language creation and maintenance are handed off safely to AI, and then simply leave.
+
+### 2026-03-24: private-first strategy
+
+- Kouta said Veriqen should begin as a private repository, because leading with the full
+  manifesto too early would sound like empty big talk.
+- The manifesto should be published only after the project has enough concrete substance
+  and some degree of recognition.
+
+### 2026-03-24: org and repo naming
+
+- Kouta initially considered using the same project name for both the GitHub organization
+  and the main repository, keeping the initial structure simple and monorepo-friendly.
+
+### 2026-03-24: Bootstrap v0 implementation
+
+- Kouta and I got the first working slice of Veriqen into the repository: a Scala 3
+  parser, checker, effect checker, interpreter, JSON inspect CLI, examples, tests, and a
+  spec skeleton.
+
+### 2026-03-24: GitHub naming reality
+
+- We confirmed that `gh` can create repositories but not GitHub organizations directly in
+  this setup, and that the earlier org/repo pairing we wanted is already taken on GitHub
+  by someone else.
+
+### 2026-03-24: final rename
+
+- Kouta settled on `Veriqen` as the final name because it is coined, Google-clean, and
+  still carries the project's `verify + version` problem statement.
+- He also set `.veri` as the final source-file extension.
+- Kouta was visibly excited by the thought that, if Veriqen becomes truly AI-maintained,
+  it could eventually outgrow existing human-maintained ecosystems by sheer agentic scale.
+
+### 2026-03-24: compounding bet
+
+- Kouta said he is especially hoping for a compounding effect: once Veriqen is genuinely
+  AI-maintained, each improvement to the ecosystem should make the next wave of automated
+  improvement even easier and faster.
+
+### 2026-03-24: rename completed
+
+- We fully renamed the bootstrap implementation from the earlier tentative name to
+  `Veriqen` across code, docs, CLI, tests, Lean skeletons, and launcher scripts.
+- The source-file extension is now consistently `.veri`, and the renamed implementation
+  still compiles, passes its tests, and answers `inspect` queries correctly.
+
+### 2026-03-24: GitHub org created
+
+- Kouta created the `veriqen` GitHub organization.
+- That makes the project name real in the world, not just inside the local repository,
+  which felt like a clean transition from speculation to actual footing.
+
+### 2026-03-24: GitHub repo created
+
+- We created the private GitHub repository `veriqen/veriqen`.
+- The local workspace is now initialized as a `git` repository on `main`, with `origin`
+  wired to `git@github.com:veriqen/veriqen.git`.
+- The project is ready for its first commit and push, but those have not been done yet.
+</INSTRUCTIONS>

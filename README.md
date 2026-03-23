@@ -1,0 +1,81 @@
+# Veriqen
+
+`Veriqen` is a language project built around a simple premise:
+
+> A language should be designed to be maintained by AI, not merely assisted by AI.
+
+The project treats "self-maintained" as a systems property, not as a marketing label.
+That means the language, compiler, standard library, verifier, migration tools, and
+governance model are designed so that automated agents can evolve the system without
+silently breaking its meaning or ecosystem.
+
+## Status
+
+This repository currently contains an early design draft.
+
+Source files are expected to use the `.veri` extension.
+
+The bootstrap implementation now includes a Scala 3 checker/interpreter, example `.veri`
+programs, a JSON-first `inspect` CLI, and a `/spec` formal skeleton.
+
+## Documents
+
+- [`docs/veriqen-design-draft.md`](./docs/veriqen-design-draft.md): initial design goals,
+  architecture, semantic constraints, and open questions.
+- [`docs/ai-maintainer-interface-draft.md`](./docs/ai-maintainer-interface-draft.md):
+  maintainer-facing documentation and API requirements for AI contributors.
+- [`docs/incubation-strategy.md`](./docs/incubation-strategy.md): private-first incubation
+  and delayed manifesto publication strategy.
+
+## Layout
+
+- `compiler/`: Scala 3 implementation of the parser, checker, interpreter, and CLI
+- `examples/`: sample `.veri` programs
+- `tests/`: executable fixtures for success and failure cases
+- `spec/`: formal-spec skeleton aligned with the implementation
+
+## CLI
+
+Run commands through the repository-local launcher:
+
+```bash
+./veriqen check examples/pure_identity.veri
+./veriqen run examples/io_main.veri
+./veriqen inspect examples/option_match.veri --stage entities --format json
+```
+
+## Working thesis
+
+Modern languages are still mostly built around human maintenance loops: humans read the
+specification, humans interpret compatibility constraints, humans review refactors, and
+humans manually migrate ecosystems.
+
+`Veriqen` assumes a different default:
+
+- AI systems will propose and implement most routine maintenance work.
+- Humans will remain responsible for constitutional choices: semantics, trust boundaries,
+  compatibility policy, and optimization priorities.
+- The implementation must therefore be introspectable, mechanically checkable, and
+  resistant to accidental semantic drift.
+- The project must expose AI-readable maintainer documentation and machine-queryable
+  maintenance APIs; the language alone is not enough.
+
+## Design direction
+
+The long-term goal is not "a compiler that uses an LLM internally".
+The goal is a language platform where:
+
+- semantics are formalized and machine-checkable,
+- implementation structure is explicit enough for automated repair,
+- AI contributors can query canonical explanations, invariants, and change surfaces through
+  dedicated documentation and APIs,
+- evolution happens through verified migrations rather than ecosystem breakage,
+- and deterministic artifacts remain possible even when maintenance proposals come from
+  nondeterministic models.
+
+## Rollout strategy
+
+`Veriqen` should start as a private research project.
+
+The public manifesto should come later, after the project has enough concrete artifacts to
+make the thesis legible through implementation rather than rhetoric.
