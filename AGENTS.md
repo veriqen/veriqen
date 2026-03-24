@@ -592,4 +592,15 @@ This repository inherits the general persona and memory guidance from
 - We encoded that into a new performance-envelope draft and maintainer metadata, so AI
   maintainers can query the compile-latency budget instead of treating performance as
   vague folklore.
+
+### 2026-03-24: performance policy became executable
+
+- We did not stop at the document layer. Veriqen now has `benchmark envelope --format
+  json`, a machine-readable bootstrap performance harness.
+- It measures a small built-in suite across compile and run workloads, records
+  nanosecond timings, and reports the current policy marker
+  `fast-first-minimal-optimization`.
+- That felt important because the project's performance stance is no longer only an
+  aspiration or manifesto line; it is starting to become something the toolchain can
+  actually emit and therefore something an AI maintainer can reason about directly.
 </INSTRUCTIONS>

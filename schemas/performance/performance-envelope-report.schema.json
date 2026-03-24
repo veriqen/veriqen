@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/performance/performance-envelope-report.schema.json",
+  "title": "Veriqen Performance Envelope Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "suite_id",
+    "toolchain_version",
+    "profile",
+    "default_native_policy",
+    "notes",
+    "workloads",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "kind": {
+      "const": "performance-envelope-report"
+    },
+    "suite_id": {
+      "type": "string"
+    },
+    "toolchain_version": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string"
+    },
+    "default_native_policy": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "workloads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workload_id",
+          "workload_kind",
+          "path",
+          "iterations",
+          "min_duration_nanos",
+          "median_duration_nanos",
+          "max_duration_nanos"
+        ],
+        "properties": {
+          "workload_id": {
+            "type": "string"
+          },
+          "workload_kind": {
+            "enum": ["compile", "run"]
+          },
+          "path": {
+            "type": "string"
+          },
+          "iterations": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "min_duration_nanos": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "median_duration_nanos": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_duration_nanos": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workload_count",
+        "compile_workload_count",
+        "run_workload_count",
+        "total_median_duration_nanos"
+      ],
+      "properties": {
+        "workload_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compile_workload_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "run_workload_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_median_duration_nanos": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

@@ -515,6 +515,19 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("foreign_syntax_bleed_rate"))
   }
 
+  test("benchmark envelope returns machine-readable performance report") {
+    val result = Main.dispatch(List("benchmark", "envelope", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"performance-envelope-report\""))
+    assert(json.contains("\"suite_id\":\"bootstrap-performance-v0\""))
+    assert(json.contains("\"profile\":\"bootstrap-interpreter\""))
+    assert(json.contains("\"default_native_policy\":\"fast-first-minimal-optimization\""))
+    assert(json.contains("\"workload_id\":\"compile::pure_identity\""))
+    assert(json.contains("\"workload_id\":\"compile::use_option_main\""))
+    assert(json.contains("\"workload_id\":\"run::use_option_main\""))
+  }
+
   test("query unsafe-boundary returns boundary metadata") {
     val result = Main.dispatch(List("query", "unsafe-boundary", "boundary::workspace-manifest-filesystem", "--format", "json"))
     assert(result.isRight)

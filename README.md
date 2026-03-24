@@ -87,6 +87,7 @@ Run commands through the repository-local launcher:
 ./veriqen run examples/use_option_main.veri
 ./veriqen inspect examples/use_option_main.veri --stage modules --format json
 ./veriqen inspect examples/option_match.veri --stage entities --format json
+./veriqen benchmark envelope --format json
 ./veriqen inspect workspace examples --format json
 ./veriqen query release-pair --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen query release-gate examples --from 0.0.9-dev --to 0.1.0-dev --format json
@@ -156,6 +157,11 @@ canonical-surface adherence, and foreign-syntax bleed.
 `eval confusion gate` turns those metrics into a machine-readable pass/fail decision for
 CI-style usage. The launcher exits with status `2` when a gate fails, so agent workflows
 can distinguish "the eval ran and failed policy" from ordinary CLI/runtime errors.
+
+The bootstrap performance loop now also exposes `benchmark envelope --format json`, which
+reports a machine-readable compile/run baseline for a small built-in suite. This is not a
+native-backend benchmark yet; it is the first structured measurement surface for the
+fast-first performance policy.
 
 ## Working thesis
 

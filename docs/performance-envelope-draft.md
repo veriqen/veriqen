@@ -137,6 +137,16 @@ At minimum, the maintainer surface should expose:
 - validations for compile latency and runtime envelope checks,
 - and the benchmark pass contract that produces these measurements.
 
+The bootstrap repository now also exposes a first machine-readable benchmark entrypoint:
+
+```bash
+./veriqen benchmark envelope --format json
+```
+
+This currently measures the bootstrap interpreter/checker pipeline rather than a native
+backend, but it already establishes the reporting shape that later native profiles should
+reuse.
+
 This turns "performance matters" from a vague aspiration into maintenance-visible policy.
 
 ## 8. Immediate bootstrap stance
