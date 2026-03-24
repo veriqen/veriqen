@@ -21,7 +21,7 @@ object Span:
   val synthetic: Span = Span(Position(0, 1, 1), Position(0, 1, 1))
 
 enum ErrorCategory:
-  case Parse, Type, Effect, Runtime, Cli
+  case Parse, Type, Effect, Runtime, Cli, Migration
 
 final case class VeriqenError(
     code: String,

@@ -12,41 +12,43 @@ object Main:
         println(json.render)
 
   def dispatch(args: List[String]): Either[VeriqenError, Json] =
-    args match
-      case "check" :: file :: Nil =>
-        Driver.compile(Path.of(file)).map(compilation =>
-          Json.obj(
-            "status" -> Json.str("ok"),
-            "module" -> Json.str(compilation.module.name),
-            "defs" -> Json.arr(compilation.checked.typedDefs.map(td => Json.str(td.name))*),
-            "vals" -> Json.arr(compilation.checked.typedVals.map(tv => Json.str(tv.name))*)
+    MigrationCli.dispatch(args).getOrElse {
+      args match
+        case "check" :: file :: Nil =>
+          Driver.compile(Path.of(file)).map(compilation =>
+            Json.obj(
+              "status" -> Json.str("ok"),
+              "module" -> Json.str(compilation.module.name),
+              "defs" -> Json.arr(compilation.checked.typedDefs.map(td => Json.str(td.name))*),
+              "vals" -> Json.arr(compilation.checked.typedVals.map(tv => Json.str(tv.name))*)
+            )
           )
-        )
-      case "run" :: file :: Nil =>
-        Driver.compile(Path.of(file)).flatMap(compilation => Interpreter.run(compilation.checked).map(_.toJson))
-      case "inspect" :: file :: "--stage" :: stage :: "--format" :: "json" :: Nil =>
-        Driver.compile(Path.of(file)).flatMap { compilation =>
-          stage match
-            case "ast" => Right(Inspector.inspectAst(compilation.module))
-            case "core" => Right(Inspector.inspectCore(compilation.checked))
-            case "entities" => Right(Inspector.inspectEntities(compilation.checked))
-            case "effects" => Right(Inspector.inspectEffects(compilation.checked))
-            case other =>
-              Left(
-                VeriqenError(
-                  "cli.invalid-stage",
-                  ErrorCategory.Cli,
-                  s"Unknown inspect stage '$other'",
-                  None
+        case "run" :: file :: Nil =>
+          Driver.compile(Path.of(file)).flatMap(compilation => Interpreter.run(compilation.checked).map(_.toJson))
+        case "inspect" :: file :: "--stage" :: stage :: "--format" :: "json" :: Nil =>
+          Driver.compile(Path.of(file)).flatMap { compilation =>
+            stage match
+              case "ast" => Right(Inspector.inspectAst(compilation.module))
+              case "core" => Right(Inspector.inspectCore(compilation.checked))
+              case "entities" => Right(Inspector.inspectEntities(compilation.checked))
+              case "effects" => Right(Inspector.inspectEffects(compilation.checked))
+              case other =>
+                Left(
+                  VeriqenError(
+                    "cli.invalid-stage",
+                    ErrorCategory.Cli,
+                    s"Unknown inspect stage '$other'",
+                    None
+                  )
                 )
-              )
-        }
-      case _ =>
-        Left(
-          VeriqenError(
-            "cli.usage",
-            ErrorCategory.Cli,
-            "Usage: veriqen check <file.veri> | veriqen run <file.veri> | veriqen inspect <file.veri> --stage <ast|core|entities|effects> --format json",
-            None
+          }
+        case _ =>
+          Left(
+            VeriqenError(
+              "cli.usage",
+              ErrorCategory.Cli,
+              "Usage: veriqen check <file.veri> | veriqen run <file.veri> | veriqen inspect <file.veri> --stage <ast|core|entities|effects> --format json | veriqen compat diff --from <version> --to <version> --format json | veriqen migrate plan <path> --from <version> --to <version> --format json | veriqen migrate explain <entity-id> --from <version> --to <version> --format json | veriqen migrate apply <path> --plan <plan.json> --format json | veriqen migrate validate <path> --plan <plan.json> --format json [--strict]",
+              None
+            )
           )
-        )
+    }

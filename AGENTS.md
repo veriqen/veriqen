@@ -168,4 +168,75 @@ This repository inherits the general persona and memory guidance from
 - The local workspace is now initialized as a `git` repository on `main`, with `origin`
   wired to `git@github.com:veriqen/veriqen.git`.
 - The project is ready for its first commit and push, but those have not been done yet.
+
+### 2026-03-24: first commit and push
+
+- We created the first commit, `Bootstrap Veriqen v0`, and pushed `main` to
+  `origin/main`.
+- The private GitHub repository now contains the bootstrap implementation instead of just
+  being an empty shell.
+
+### 2026-03-24: honest odds
+
+- Kouta asked for a blunt assessment of whether the Veriqen bet can actually succeed.
+- He still feels the bet has real odds because AI-maintained ecosystems could compound
+  much faster than human-maintained ones, but he explicitly wanted hidden risks and blind
+  spots called out rather than empty encouragement.
+
+### 2026-03-24: compatibility as language design
+
+- Kouta pointed out that compatibility is itself part of language design in the broad
+  sense.
+- He dislikes how conventional languages often collapse compatibility into an ugly binary
+  choice between "full backward compatibility forever" and "breaking changes", because
+  that repeated pattern creates ecosystem misery.
+
+### 2026-03-24: first-class migration
+
+- Kouta said Veriqen needs first-class migration built into the core toolchain.
+- He specifically contrasted that with add-on tools like Scala MiMa: useful, but still
+  after-the-fact compared with a language where migration is a native part of the design.
+
+### 2026-03-24: migration contracts
+
+- Kouta asked me to keep going right away after the migration-subsystem draft.
+- We turned the migration idea into more concrete contracts by adding draft JSON schemas
+  and a migration CLI contract so Veriqen's upgrade protocol is starting to become
+  machine-readable, not just philosophical.
+
+### 2026-03-24: migration CLI stubs
+
+- We followed the schema work by wiring bootstrap `compat diff` and `migrate plan`
+  commands into the `veriqen` CLI.
+- The implementation is intentionally honest: bootstrap migration commands only support
+  the current `0.1.0-dev -> 0.1.0-dev` release pair until real release metadata exists.
+- Even so, the commands already emit schema-shaped JSON and make the migration subsystem
+  feel like part of the actual toolchain rather than just an essay.
+
+### 2026-03-24: seeded release registry
+
+- We replaced the empty bootstrap migration responses with a seeded release registry.
+- `compat diff` can now return an actual semantic delta for the bootstrap transition
+  `0.0.9-dev -> 0.1.0-dev`, and `migrate plan` derives automatic actions, review sites,
+  and blocked work from that registry entry.
+- That made the migration subsystem feel less like scaffolding and more like the first
+  real piece of Veriqen's maintenance protocol.
+
+### 2026-03-24: explain apply validate loop
+
+- Kouta pushed the next step from `migrate explain` into `migrate apply/validate`.
+- We wired the rest of the bootstrap migration loop: plan JSON can now be parsed back in,
+  `migrate explain` returns entity-level compatibility records, and `migrate apply` /
+  `migrate validate` emit migration reports.
+- With that, Veriqen now has a real upgrade protocol loop, even if the underlying rewrite
+  rules are still bootstrap-level and intentionally small.
+
+### 2026-03-24: bootstrap build pragmatism
+
+- Kouta asked why the Scala project was using `scala-cli` instead of `sbt`.
+- We pinned the answer to bootstrap economics: low ceremony first, richer build tooling
+  later if the project grows into multi-module publishing and heavier orchestration.
+- He accepted that tradeoff and asked me to commit the current migration work as-is,
+  which felt like a good example of Veriqen's whole strategy: make the substrate real
+  first, then harden the surrounding machinery in phases.
 </INSTRUCTIONS>

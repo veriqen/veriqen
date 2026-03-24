@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/migration/semantic-delta.schema.json",
+  "title": "Veriqen Semantic Delta",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "toolchain_version",
+    "from_version",
+    "to_version",
+    "compatibility_summary",
+    "changes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "semantic-delta"
+    },
+    "toolchain_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "from_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "to_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "compatibility_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transparent",
+        "source_compatible",
+        "auto_migratable",
+        "review_migratable",
+        "blocked"
+      ],
+      "properties": {
+        "transparent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_compatible": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "auto_migratable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "review_migratable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
+    }
+  },
+  "$defs": {
+    "compatibilityClass": {
+      "type": "string",
+      "enum": [
+        "transparent",
+        "source-compatible",
+        "auto-migratable",
+        "review-migratable",
+        "blocked"
+      ]
+    },
+    "preservationLevel": {
+      "type": "string",
+      "enum": [
+        "syntactic-adaptation",
+        "contract-preservation",
+        "behavioral-preservation",
+        "proof-backed-preservation"
+      ]
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entity_id",
+        "entity_kind",
+        "summary",
+        "compatibility",
+        "migration_available",
+        "preservation_claim"
+      ],
+      "properties": {
+        "entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entity_kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "compatibility": {
+          "$ref": "#/$defs/compatibilityClass"
+        },
+        "migration_available": {
+          "type": "boolean"
+        },
+        "replacement_entity_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "preserved_invariants": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "new_obligations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "rule_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "validation_requirements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "preservation_claim": {
+          "$ref": "#/$defs/preservationLevel"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

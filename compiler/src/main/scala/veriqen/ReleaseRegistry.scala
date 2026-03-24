@@ -1,0 +1,325 @@
+package veriqen
+
+import java.nio.file.Path
+
+object ReleaseRegistry:
+  val BootstrapSeedVersion = "0.0.9-dev"
+
+  private val currentVersion = MigrationCli.CurrentToolchainVersion
+
+  def semanticDelta(fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
+    transitionFor(fromVersion, toVersion).map(_.semanticDeltaJson(currentVersion))
+
+  def migrationPlan(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
+    transitionFor(fromVersion, toVersion).map(_.migrationPlanJson(targetPath, currentVersion))
+
+  def entityCompatibility(entityId: String, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
+    transitionFor(fromVersion, toVersion).flatMap(_.entityCompatibilityJson(entityId, currentVersion))
+
+  private def transitionFor(fromVersion: String, toVersion: String): Either[VeriqenError, ReleaseTransition] =
+    transitions
+      .get((fromVersion, toVersion))
+      .toRight(
+        VeriqenError(
+          "migration.unsupported-release-pair",
+          ErrorCategory.Migration,
+          s"No seeded migration metadata exists for release pair $fromVersion -> $toVersion",
+          None
+        )
+      )
+
+  private lazy val transitions: Map[(String, String), ReleaseTransition] = Map(
+    (BootstrapSeedVersion, currentVersion) -> seededTransition,
+    (currentVersion, currentVersion) -> emptyTransition(currentVersion)
+  )
+
+  private def emptyTransition(version: String): ReleaseTransition =
+    ReleaseTransition(
+      fromVersion = version,
+      toVersion = version,
+      changes = Nil,
+      actions = Nil,
+      reviewSites = Nil,
+      validation = ValidationTemplate(
+        requiresTypecheck = false,
+        requiredTests = Nil,
+        requiredBenchmarks = Nil,
+        behaviorRegressions = Nil,
+        packageGraphChecks = Nil
+      )
+    )
+
+  private val seededTransition: ReleaseTransition =
+    ReleaseTransition(
+      fromVersion = BootstrapSeedVersion,
+      toVersion = currentVersion,
+      changes = List(
+        SemanticChange(
+          entityId = "workspace::toolchain-version-pin",
+          entityKind = "workspace",
+          summary = "Projects should pin the Veriqen toolchain version for migration-aware automation.",
+          compatibility = CompatibilityClass.AutoMigratable,
+          migrationAvailable = true,
+          replacementEntityIds = Nil,
+          preservedInvariants = List("builds remain tied to an explicit toolchain release"),
+          newObligations = List("declare-toolchain-version"),
+          ruleIds = List("workspace.set-toolchain-version"),
+          validationRequirements = List("typecheck"),
+          preservationClaim = PreservationClaim.SyntacticAdaptation,
+          notes = List("Bootstrap release metadata treats this as a workspace-level upgrade action.")
+        ),
+        SemanticChange(
+          entityId = "workspace::migration-policy",
+          entityKind = "workspace",
+          summary = "Projects should declare migration policy metadata for release automation and review gating.",
+          compatibility = CompatibilityClass.ReviewMigratable,
+          migrationAvailable = true,
+          replacementEntityIds = Nil,
+          preservedInvariants = List("migration review obligations remain explicit"),
+          newObligations = List("declare-migration-policy"),
+          ruleIds = List("workspace.add-migration-policy"),
+          validationRequirements = List("manual-review", "package-graph-check"),
+          preservationClaim = PreservationClaim.ContractPreservation,
+          notes = List("Bootstrap registry cannot infer the right review policy automatically.")
+        ),
+        SemanticChange(
+          entityId = "workspace::mixed-version-policy",
+          entityKind = "workspace",
+          summary = "Mixed-version workspace policy must still be written manually when staged upgrades are needed.",
+          compatibility = CompatibilityClass.Blocked,
+          migrationAvailable = false,
+          replacementEntityIds = Nil,
+          preservedInvariants = Nil,
+          newObligations = List("set-mixed-version-policy-manually"),
+          ruleIds = List("workspace.set-mixed-version-policy"),
+          validationRequirements = List("manual-review"),
+          preservationClaim = PreservationClaim.ContractPreservation,
+          notes = List("No automatic migration rule exists yet for mixed-version workspace policy.")
+        )
+      ),
+      actions = List(
+        ActionTemplate(
+          actionId = "action::workspace::set-toolchain-version",
+          entityId = "workspace::toolchain-version-pin",
+          ruleId = "workspace.set-toolchain-version",
+          layer = MigrationLayer.Manifest,
+          mode = ActionMode.Automatic,
+          description = "Declare Veriqen toolchain version metadata for the target workspace.",
+          validationTags = List("typecheck")
+        ),
+        ActionTemplate(
+          actionId = "action::workspace::set-mixed-version-policy",
+          entityId = "workspace::mixed-version-policy",
+          ruleId = "workspace.set-mixed-version-policy",
+          layer = MigrationLayer.Manifest,
+          mode = ActionMode.Blocked,
+          description = "Define mixed-version workspace policy manually; no automatic migration is available yet.",
+          validationTags = List("manual-review")
+        )
+      ),
+      reviewSites = List(
+        ReviewSiteTemplate(
+          siteId = "review::workspace::migration-policy",
+          entityId = "workspace::migration-policy",
+          reason = "Choose an explicit migration policy for review-required upgrades.",
+          candidates = List("strict", "staged"),
+          notes = List("Bootstrap migration planning cannot infer the correct migration policy automatically.")
+        )
+      ),
+      validation = ValidationTemplate(
+        requiresTypecheck = true,
+        requiredTests = Nil,
+        requiredBenchmarks = Nil,
+        behaviorRegressions = Nil,
+        packageGraphChecks = List("workspace-migration-policy")
+      )
+    )
+
+  enum CompatibilityClass(val wireValue: String):
+    case Transparent extends CompatibilityClass("transparent")
+    case SourceCompatible extends CompatibilityClass("source-compatible")
+    case AutoMigratable extends CompatibilityClass("auto-migratable")
+    case ReviewMigratable extends CompatibilityClass("review-migratable")
+    case Blocked extends CompatibilityClass("blocked")
+
+  enum PreservationClaim(val wireValue: String):
+    case SyntacticAdaptation extends PreservationClaim("syntactic-adaptation")
+    case ContractPreservation extends PreservationClaim("contract-preservation")
+    case BehavioralPreservation extends PreservationClaim("behavioral-preservation")
+    case ProofBackedPreservation extends PreservationClaim("proof-backed-preservation")
+
+  enum MigrationLayer(val wireValue: String):
+    case Source extends MigrationLayer("source")
+    case SurfaceAst extends MigrationLayer("surface-ast")
+    case TypedCore extends MigrationLayer("typed-core")
+    case Manifest extends MigrationLayer("manifest")
+    case ReleaseMetadata extends MigrationLayer("release-metadata")
+
+  enum ActionMode(val wireValue: String):
+    case Automatic extends ActionMode("automatic")
+    case Proposed extends ActionMode("proposed")
+    case Blocked extends ActionMode("blocked")
+
+  final case class SemanticChange(
+      entityId: String,
+      entityKind: String,
+      summary: String,
+      compatibility: CompatibilityClass,
+      migrationAvailable: Boolean,
+      replacementEntityIds: List[String],
+      preservedInvariants: List[String],
+      newObligations: List[String],
+      ruleIds: List[String],
+      validationRequirements: List[String],
+      preservationClaim: PreservationClaim,
+      notes: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "entity_id" -> Json.str(entityId),
+        "entity_kind" -> Json.str(entityKind),
+        "summary" -> Json.str(summary),
+        "compatibility" -> Json.str(compatibility.wireValue),
+        "migration_available" -> Json.bool(migrationAvailable),
+        "replacement_entity_ids" -> Json.arr(replacementEntityIds.map(Json.str)*),
+        "preserved_invariants" -> Json.arr(preservedInvariants.map(Json.str)*),
+        "new_obligations" -> Json.arr(newObligations.map(Json.str)*),
+        "rule_ids" -> Json.arr(ruleIds.map(Json.str)*),
+        "validation_requirements" -> Json.arr(validationRequirements.map(Json.str)*),
+        "preservation_claim" -> Json.str(preservationClaim.wireValue),
+        "notes" -> Json.arr(notes.map(Json.str)*)
+      )
+
+  final case class ActionTemplate(
+      actionId: String,
+      entityId: String,
+      ruleId: String,
+      layer: MigrationLayer,
+      mode: ActionMode,
+      description: String,
+      validationTags: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "action_id" -> Json.str(actionId),
+        "entity_id" -> Json.str(entityId),
+        "rule_id" -> Json.str(ruleId),
+        "layer" -> Json.str(layer.wireValue),
+        "mode" -> Json.str(mode.wireValue),
+        "description" -> Json.str(description),
+        "files" -> Json.arr(),
+        "depends_on" -> Json.arr(),
+        "validation_tags" -> Json.arr(validationTags.map(Json.str)*)
+      )
+
+  final case class ReviewSiteTemplate(
+      siteId: String,
+      entityId: String,
+      reason: String,
+      candidates: List[String],
+      notes: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "site_id" -> Json.str(siteId),
+        "entity_id" -> Json.str(entityId),
+        "reason" -> Json.str(reason),
+        "candidates" -> Json.arr(candidates.map(Json.str)*),
+        "notes" -> Json.arr(notes.map(Json.str)*)
+      )
+
+  final case class ValidationTemplate(
+      requiresTypecheck: Boolean,
+      requiredTests: List[String],
+      requiredBenchmarks: List[String],
+      behaviorRegressions: List[String],
+      packageGraphChecks: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "requires_typecheck" -> Json.bool(requiresTypecheck),
+        "required_tests" -> Json.arr(requiredTests.map(Json.str)*),
+        "required_benchmarks" -> Json.arr(requiredBenchmarks.map(Json.str)*),
+        "behavior_regressions" -> Json.arr(behaviorRegressions.map(Json.str)*),
+        "package_graph_checks" -> Json.arr(packageGraphChecks.map(Json.str)*)
+      )
+
+  final case class ReleaseTransition(
+      fromVersion: String,
+      toVersion: String,
+      changes: List[SemanticChange],
+      actions: List[ActionTemplate],
+      reviewSites: List[ReviewSiteTemplate],
+      validation: ValidationTemplate
+  ):
+    def semanticDeltaJson(toolchainVersion: String): Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("semantic-delta"),
+        "toolchain_version" -> Json.str(toolchainVersion),
+        "from_version" -> Json.str(fromVersion),
+        "to_version" -> Json.str(toVersion),
+        "compatibility_summary" -> Json.obj(
+          "transparent" -> Json.num(changes.count(_.compatibility == CompatibilityClass.Transparent)),
+          "source_compatible" -> Json.num(changes.count(_.compatibility == CompatibilityClass.SourceCompatible)),
+          "auto_migratable" -> Json.num(changes.count(_.compatibility == CompatibilityClass.AutoMigratable)),
+          "review_migratable" -> Json.num(changes.count(_.compatibility == CompatibilityClass.ReviewMigratable)),
+          "blocked" -> Json.num(changes.count(_.compatibility == CompatibilityClass.Blocked))
+        ),
+        "changes" -> Json.arr(changes.map(_.toJson)*)
+      )
+
+    def entityCompatibilityJson(entityId: String, toolchainVersion: String): Either[VeriqenError, Json] =
+      changes
+        .find(_.entityId == entityId)
+        .toRight(
+          VeriqenError(
+            "migration.unknown-entity",
+            ErrorCategory.Migration,
+            s"No migration metadata exists for entity '$entityId' in release pair $fromVersion -> $toVersion",
+            None
+          )
+        )
+        .map { change =>
+          Json.obj(
+            "schema_version" -> Json.str("1"),
+            "kind" -> Json.str("entity-compatibility"),
+            "toolchain_version" -> Json.str(toolchainVersion),
+            "entity_id" -> Json.str(change.entityId),
+            "from_version" -> Json.str(fromVersion),
+            "to_version" -> Json.str(toVersion),
+            "compatibility" -> Json.str(change.compatibility.wireValue),
+            "summary" -> Json.str(change.summary),
+            "migration_available" -> Json.bool(change.migrationAvailable),
+            "replacement_entity_ids" -> Json.arr(change.replacementEntityIds.map(Json.str)*),
+            "rule_ids" -> Json.arr(change.ruleIds.map(Json.str)*),
+            "validation" -> Json.obj(
+              "requires_typecheck" -> Json.bool(change.validationRequirements.contains("typecheck")),
+              "requires_behavior_regression" -> Json.bool(change.validationRequirements.contains("behavior-regression")),
+              "requires_manual_review" -> Json.bool(change.validationRequirements.contains("manual-review")),
+              "required_tests" -> Json.arr(),
+              "required_benchmarks" -> Json.arr()
+            ),
+            "ambiguities" -> Json.arr(),
+            "notes" -> Json.arr(change.notes.map(Json.str)*)
+          )
+        }
+
+    def migrationPlanJson(targetPath: Path, toolchainVersion: String): Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("migration-plan"),
+        "toolchain_version" -> Json.str(toolchainVersion),
+        "plan_id" -> Json.str(s"plan::${targetPath.toString}::$fromVersion::$toVersion"),
+        "target_path" -> Json.str(targetPath.toString),
+        "from_version" -> Json.str(fromVersion),
+        "to_version" -> Json.str(toVersion),
+        "actions" -> Json.arr(actions.map(_.toJson)*),
+        "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
+        "validation" -> validation.toJson,
+        "summary" -> Json.obj(
+          "automatic_actions" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
+          "review_required" -> Json.num(reviewSites.size),
+          "blocked_actions" -> Json.num(actions.count(_.mode == ActionMode.Blocked))
+        )
+      )

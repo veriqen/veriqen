@@ -24,6 +24,10 @@ programs, a JSON-first `inspect` CLI, and a `/spec` formal skeleton.
   architecture, semantic constraints, and open questions.
 - [`docs/ai-maintainer-interface-draft.md`](./docs/ai-maintainer-interface-draft.md):
   maintainer-facing documentation and API requirements for AI contributors.
+- [`docs/migration-subsystem-draft.md`](./docs/migration-subsystem-draft.md): first-class
+  migration model, compatibility classes, and toolchain implications.
+- [`docs/migration-cli-contract-draft.md`](./docs/migration-cli-contract-draft.md):
+  JSON-first migration command contracts, exit codes, and stable command families.
 - [`docs/incubation-strategy.md`](./docs/incubation-strategy.md): private-first incubation
   and delayed manifesto publication strategy.
 
@@ -31,6 +35,7 @@ programs, a JSON-first `inspect` CLI, and a `/spec` formal skeleton.
 
 - `compiler/`: Scala 3 implementation of the parser, checker, interpreter, and CLI
 - `examples/`: sample `.veri` programs
+- `schemas/`: draft machine-readable contracts for migration and maintainer tooling
 - `tests/`: executable fixtures for success and failure cases
 - `spec/`: formal-spec skeleton aligned with the implementation
 
@@ -42,7 +47,15 @@ Run commands through the repository-local launcher:
 ./veriqen check examples/pure_identity.veri
 ./veriqen run examples/io_main.veri
 ./veriqen inspect examples/option_match.veri --stage entities --format json
+./veriqen compat diff --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen migrate plan examples --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen migrate explain workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen migrate apply examples --plan migration-plan.json --format json
+./veriqen migrate validate examples --plan migration-plan.json --format json
 ```
+
+Bootstrap note: migration commands currently support only seeded release pairs from the
+bootstrap registry, including `0.0.9-dev -> 0.1.0-dev` and `0.1.0-dev -> 0.1.0-dev`.
 
 ## Working thesis
 
