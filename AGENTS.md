@@ -278,4 +278,13 @@ This repository inherits the general persona and memory guidance from
   `sbt test`.
 - That felt like a good correction: bootstrap pragmatism had served its purpose, and then
   Kouta pushed the project back toward the standard structure it should probably grow on.
+
+### 2026-03-24: migration status surface
+
+- We followed the sbt migration by making the maintainer-facing migration API more
+  holistic.
+- `veriqen migrate status` now merges release-pair metadata with the current workspace
+  manifest so an AI maintainer can see automatic progress, manual obligations, review
+  sites, and validation readiness in one JSON response.
+- That made the whole maintenance loop feel more queryable and less fragmented.
 </INSTRUCTIONS>

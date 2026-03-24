@@ -49,6 +49,7 @@ Run commands through the repository-local launcher:
 ./veriqen inspect examples/option_match.veri --stage entities --format json
 ./veriqen inspect workspace examples --format json
 ./veriqen compat diff --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen migrate status examples --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen migrate plan examples --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen migrate explain workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
 ./veriqen migrate apply examples --plan migration-plan.json --format json

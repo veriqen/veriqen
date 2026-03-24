@@ -10,6 +10,8 @@ object MigrationCli:
     args match
       case "compat" :: "diff" :: rest =>
         Some(compatDiff(rest))
+      case "migrate" :: "status" :: targetPath :: rest =>
+        Some(migrateStatus(targetPath, rest))
       case "migrate" :: "plan" :: targetPath :: rest =>
         Some(migratePlan(targetPath, rest))
       case "migrate" :: "explain" :: entityId :: rest =>
@@ -45,6 +47,19 @@ object MigrationCli:
       targetPath <- resolveExistingPath(target)
       migrationPlan <- ReleaseRegistry.migrationPlan(targetPath, fromVersion, toVersion)
     yield migrationPlan
+
+  private def migrateStatus(target: String, args: List[String]): Either[VeriqenError, Json] =
+    for
+      options <- parseOptions(
+        args,
+        Set("--from", "--to", "--format", "--schema-version", "--toolchain-version")
+      )
+      fromVersion <- requiredOption(options.values, "--from", "migrate status")
+      toVersion <- requiredOption(options.values, "--to", "migrate status")
+      _ <- validateCommonOptions(options)
+      targetPath <- resolveExistingPath(target)
+      migrationStatus <- ReleaseRegistry.migrationStatus(targetPath, fromVersion, toVersion)
+    yield migrationStatus
 
   private def migrateExplain(entityId: String, args: List[String]): Either[VeriqenError, Json] =
     for

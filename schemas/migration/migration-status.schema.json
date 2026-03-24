@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/migration/migration-status.schema.json",
+  "title": "Veriqen migration status",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "toolchain_version",
+    "target_path",
+    "from_version",
+    "to_version",
+    "workspace",
+    "summary",
+    "actions",
+    "review_sites",
+    "validation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "kind": {
+      "const": "migration-status"
+    },
+    "toolchain_version": {
+      "type": "string"
+    },
+    "target_path": {
+      "type": "string"
+    },
+    "from_version": {
+      "type": "string"
+    },
+    "to_version": {
+      "type": "string"
+    },
+    "workspace": {
+      "type": "object"
+    },
+    "summary": {
+      "type": "object"
+    },
+    "actions": {
+      "type": "array"
+    },
+    "review_sites": {
+      "type": "array"
+    },
+    "validation": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

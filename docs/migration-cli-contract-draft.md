@@ -42,6 +42,7 @@ The migration interface should expose a small number of durable verbs.
 Initial command families:
 
 - `compat diff`
+- `migrate status`
 - `migrate plan`
 - `migrate apply`
 - `migrate validate`
@@ -86,7 +87,22 @@ Canonical JSON output:
 
 - [`schemas/migration/migration-plan.schema.json`](../schemas/migration/migration-plan.schema.json)
 
-### 3.3 `veriqen migrate apply`
+### 3.3 `veriqen migrate status`
+
+Returns the current migration state of a concrete workspace for a release pair.
+
+Primary use:
+
+- AI maintainer progress tracking,
+- CI status dashboards,
+- release readiness checks,
+- review-surface narrowing.
+
+Canonical JSON output:
+
+- [`schemas/migration/migration-status.schema.json`](../schemas/migration/migration-status.schema.json)
+
+### 3.4 `veriqen migrate apply`
 
 Applies the deterministic portion of a migration plan.
 
@@ -100,7 +116,7 @@ Canonical JSON output:
 
 - [`schemas/migration/migration-report.schema.json`](../schemas/migration/migration-report.schema.json)
 
-### 3.4 `veriqen migrate validate`
+### 3.5 `veriqen migrate validate`
 
 Runs the validation obligations attached to a migration plan or migration report.
 
@@ -114,7 +130,7 @@ Canonical JSON output:
 
 - [`schemas/migration/migration-report.schema.json`](../schemas/migration/migration-report.schema.json)
 
-### 3.5 `veriqen migrate explain`
+### 3.6 `veriqen migrate explain`
 
 Explains why a given entity or change is classified the way it is and what migration path
 exists.
@@ -238,7 +254,37 @@ Required top-level fields:
 - unsupported release pair,
 - missing migration metadata needed to build a plan.
 
-### 6.3 `veriqen migrate apply`
+### 6.3 `veriqen migrate status`
+
+#### Synopsis
+
+```text
+veriqen migrate status <project-path> --from <version> --to <version> [--format json] [--schema-version 1]
+```
+
+#### Required arguments
+
+- project path
+- `--from`
+- `--to`
+
+#### Output
+
+Returns a migration status document describing:
+
+- current workspace manifest state,
+- automatic and manual action progress,
+- review site progress,
+- validation readiness.
+
+#### Failure conditions
+
+- project cannot be loaded,
+- manifest cannot be read,
+- unsupported release pair,
+- schema mismatch.
+
+### 6.4 `veriqen migrate apply`
 
 #### Synopsis
 
@@ -269,7 +315,7 @@ Returns a migration report document describing applied, skipped, and blocked act
 - rewrite failure,
 - invariant violation during application.
 
-### 6.4 `veriqen migrate validate`
+### 6.5 `veriqen migrate validate`
 
 #### Synopsis
 
@@ -301,7 +347,7 @@ Validation may include:
 - unresolved review sites under `--strict`,
 - mismatch between project state and plan assumptions.
 
-### 6.5 `veriqen migrate explain`
+### 6.6 `veriqen migrate explain`
 
 #### Synopsis
 

@@ -13,6 +13,12 @@ object ReleaseRegistry:
   def migrationPlan(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     transitionFor(fromVersion, toVersion).map(_.migrationPlanJson(targetPath, currentVersion))
 
+  def migrationStatus(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
+    for
+      transition <- transitionFor(fromVersion, toVersion)
+      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+    yield transition.migrationStatusJson(targetPath, currentVersion, manifest)
+
   def entityCompatibility(
       entityId: String,
       fromVersion: String,
@@ -340,9 +346,99 @@ object ReleaseRegistry:
         )
       )
 
+    def migrationStatusJson(
+        targetPath: Path,
+        toolchainVersion: String,
+        manifest: WorkspaceManifest.State
+    ): Json =
+      val actionStatuses = actions.map(action => actionStatusJson(targetPath, action, manifest))
+      val reviewStatuses = reviewSites.map(site => reviewSiteStatusJson(targetPath, site, manifest))
+      val pendingAutomatic = actions.count(action => action.mode == ActionMode.Automatic && !manifest.automaticActionSatisfied(action.actionId, toVersion))
+      val pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
+      val pendingReview = reviewSites.count(site => !manifest.reviewSiteSatisfied(site.siteId))
+      val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
+
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("migration-status"),
+        "toolchain_version" -> Json.str(toolchainVersion),
+        "target_path" -> Json.str(targetPath.toString),
+        "from_version" -> Json.str(fromVersion),
+        "to_version" -> Json.str(toVersion),
+        "workspace" -> manifest.toInspectJson,
+        "summary" -> Json.obj(
+          "automatic_actions_total" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
+          "automatic_actions_pending" -> Json.num(pendingAutomatic),
+          "manual_actions_total" -> Json.num(actions.count(_.mode != ActionMode.Automatic)),
+          "manual_actions_pending" -> Json.num(pendingManual),
+          "review_sites_total" -> Json.num(reviewSites.size),
+          "review_sites_pending" -> Json.num(pendingReview),
+          "package_graph_ready" -> Json.bool(packageGraphReady),
+          "ready_for_strict_validation" -> Json.bool(pendingManual == 0 && pendingReview == 0 && packageGraphReady)
+        ),
+        "actions" -> Json.arr(actionStatuses*),
+        "review_sites" -> Json.arr(reviewStatuses*),
+        "validation" -> validationStatusJson(manifest, pendingReview, pendingManual)
+      )
+
     private def actionFiles(targetPath: Path, action: ActionTemplate): List[String] =
       action.layer match
         case MigrationLayer.Manifest =>
           List(WorkspaceManifest.manifestPathForTarget(targetPath).toString)
         case _ =>
           Nil
+
+    private def actionStatusJson(targetPath: Path, action: ActionTemplate, manifest: WorkspaceManifest.State): Json =
+      val status =
+        action.mode match
+          case ActionMode.Automatic =>
+            if manifest.automaticActionSatisfied(action.actionId, toVersion) then "applied" else "pending-auto"
+          case _ =>
+            if manifest.manualActionSatisfied(action.actionId) then "resolved" else "pending-manual"
+
+      val resolution =
+        if action.layer == MigrationLayer.Manifest then
+          WorkspaceManifest.resolutionHint(action.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
+        else Json.nul
+
+      Json.obj(
+        "action_id" -> Json.str(action.actionId),
+        "entity_id" -> Json.str(action.entityId),
+        "layer" -> Json.str(action.layer.wireValue),
+        "mode" -> Json.str(action.mode.wireValue),
+        "status" -> Json.str(status),
+        "description" -> Json.str(action.description),
+        "files" -> Json.arr(actionFiles(targetPath, action).map(Json.str)*),
+        "validation_tags" -> Json.arr(action.validationTags.map(Json.str)*),
+        "resolution" -> resolution
+      )
+
+    private def reviewSiteStatusJson(targetPath: Path, site: ReviewSiteTemplate, manifest: WorkspaceManifest.State): Json =
+      val resolution =
+        WorkspaceManifest.resolutionHint(site.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
+
+      Json.obj(
+        "site_id" -> Json.str(site.siteId),
+        "entity_id" -> Json.str(site.entityId),
+        "status" -> Json.str(if manifest.reviewSiteSatisfied(site.siteId) then "resolved" else "pending-review"),
+        "reason" -> Json.str(site.reason),
+        "candidates" -> Json.arr(site.candidates.map(Json.str)*),
+        "notes" -> Json.arr(site.notes.map(Json.str)*),
+        "resolution" -> resolution
+      )
+
+    private def validationStatusJson(
+        manifest: WorkspaceManifest.State,
+        pendingReview: Int,
+        pendingManual: Int
+    ): Json =
+      Json.obj(
+        "requires_typecheck" -> Json.bool(validation.requiresTypecheck),
+        "required_tests" -> Json.arr(validation.requiredTests.map(Json.str)*),
+        "required_benchmarks" -> Json.arr(validation.requiredBenchmarks.map(Json.str)*),
+        "behavior_regressions" -> Json.arr(validation.behaviorRegressions.map(Json.str)*),
+        "package_graph_checks" -> Json.arr(validation.packageGraphChecks.map(Json.str)*),
+        "package_graph_ready" -> Json.bool(validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)),
+        "pending_review_sites" -> Json.num(pendingReview),
+        "pending_manual_actions" -> Json.num(pendingManual)
+      )

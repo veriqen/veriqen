@@ -87,6 +87,19 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"blocked_actions\":1"))
   }
 
+  test("migrate status summarizes pending workspace obligations") {
+    val workspace = createWorkspace()
+    val result =
+      Main.dispatch(List("migrate", "status", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"migration-status\""))
+    assert(json.contains("\"automatic_actions_pending\":1"))
+    assert(json.contains("\"review_sites_pending\":1"))
+    assert(json.contains("\"ready_for_strict_validation\":false"))
+    assert(json.contains("\"status\":\"pending-manual\""))
+  }
+
   test("migration commands reject unsupported release pairs") {
     val result = Main.dispatch(List("compat", "diff", "--from", "0.0.0", "--to", currentVersion, "--format", "json"))
     assert(result.isLeft)
@@ -231,6 +244,33 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"field\":\"migration_policy\""))
     assert(json.contains("\"status\":\"pending\""))
     assert(json.contains(s""""manifest_path":"${workspace.resolve(WorkspaceManifest.FileName)}""""))
+  }
+
+  test("migrate status reflects resolved manifest obligations") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
+    val manifestResult =
+      for
+        manifest <- WorkspaceManifest.loadForTarget(workspace)
+        written <- WorkspaceManifest.write(
+          manifest.copy(
+            migrationPolicy = Some("strict"),
+            mixedVersionPolicy = Some("forbid")
+          )
+        )
+      yield written
+    assert(manifestResult.isRight)
+
+    val result =
+      Main.dispatch(List("migrate", "status", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"automatic_actions_pending\":0"))
+    assert(json.contains("\"manual_actions_pending\":0"))
+    assert(json.contains("\"review_sites_pending\":0"))
+    assert(json.contains("\"ready_for_strict_validation\":true"))
+    assert(json.contains("\"status\":\"resolved\""))
   }
 
   private def writePlanFile(target: Path): Path =
