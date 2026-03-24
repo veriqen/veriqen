@@ -3,6 +3,7 @@
   "kind": "release-transition",
   "from_version": "0.0.9-dev",
   "to_version": "0.1.0-dev",
+  "performance_baseline": "/veriqen/performance/0.0.9-dev--0.1.0-dev.json",
   "changes": [
     {
       "entity_id": "syntax::effect-clause-keyword",

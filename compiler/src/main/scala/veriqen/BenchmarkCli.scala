@@ -45,6 +45,7 @@ object PerformanceBenchmark:
   private val SupportedSchemaVersion = "1"
 
   private final case class GateProfile(id: String, maxCompileRegressionPct: Int, maxRunRegressionPct: Int)
+  final case class GateResult(passed: Boolean, json: Json)
 
   private final case class Workload(id: String, kind: String, path: Path)
   private final case class Measurement(
@@ -133,12 +134,39 @@ object PerformanceBenchmark:
     yield comparisonJson(current, baselinePath, comparisons)
 
   def gate(baselinePath: Path, profileId: String): Either[VeriqenError, Json] =
+    gateResult(loadReport(baselinePath).map(_ -> baselinePath.toAbsolutePath.normalize.toString), profileId).map(_.json)
+
+  def releaseGate(baselineResource: String, profileId: String): Either[VeriqenError, GateResult] =
+    gateResult(loadResourceReport(baselineResource).map(_ -> baselineResource), profileId)
+
+  def validateReleaseBaselineResource(baselineResource: String): Either[VeriqenError, Json] =
+    loadResourceReport(baselineResource).map { report =>
+      Json.obj(
+        "schema_version" -> Json.str(SupportedSchemaVersion),
+        "kind" -> Json.str("performance-baseline-validation"),
+        "status" -> Json.str("ok"),
+        "baseline_path" -> Json.str(baselineResource),
+        "suite_id" -> Json.str(report.suiteId),
+        "profile" -> Json.str(report.profile),
+        "default_native_policy" -> Json.str(report.defaultNativePolicy),
+        "workload_count" -> Json.num(report.workloads.length)
+      )
+    }
+
+  def performanceValidationIds: List[String] =
+    List("compile-latency-check", "runtime-envelope-check")
+
+  private def gateResult(
+      baseline: Either[VeriqenError, (Report, String)],
+      profileId: String
+  ): Either[VeriqenError, GateResult] =
     for
       profile <- gateProfiles.get(profileId).toRight(error("benchmark.unknown-profile", s"Unknown benchmark profile '$profileId'"))
       current <- envelopeReport()
-      baseline <- loadReport(baselinePath)
-      comparisons <- compareReports(current, baseline)
-    yield gateJson(profile, current, baselinePath, comparisons)
+      (baselineReport, baselineLabel) <- baseline
+      comparisons <- compareReports(current, baselineReport)
+      json = gateJson(profile, current, baselineLabel, comparisons)
+    yield GateResult(failedChecksFrom(json).isEmpty, json)
 
   private def envelopeReport(): Either[VeriqenError, Report] =
     workloads.foldLeft[Either[VeriqenError, List[Measurement]]](Right(Nil)) {
@@ -246,7 +274,7 @@ object PerformanceBenchmark:
   private def gateJson(
       profile: GateProfile,
       current: Report,
-      baselinePath: Path,
+      baselineLabel: String,
       comparisons: List[WorkloadComparison]
   ): Json =
     val maxCompileRegressionPct = maxRegressionPct(comparisons, "compile")
@@ -278,7 +306,7 @@ object PerformanceBenchmark:
       "suite_id" -> Json.str(current.suiteId),
       "toolchain_version" -> Json.str(current.toolchainVersion),
       "profile" -> Json.str(profile.id),
-      "baseline_path" -> Json.str(baselinePath.toAbsolutePath.normalize.toString),
+      "baseline_path" -> Json.str(baselineLabel),
       "status" -> Json.str(if failedChecks.isEmpty then "passed" else "failed"),
       "thresholds" -> Json.obj(
         "compile_regression_pct_max" -> Json.num(profile.maxCompileRegressionPct),
@@ -292,6 +320,15 @@ object PerformanceBenchmark:
       "comparisons" -> Json.arr(comparisons.map(_.toJson)*)
     )
 
+  private def failedChecksFrom(json: Json): List[Json] =
+    json match
+      case Json.JObj(fields) =>
+        fields.toMap.get("failed_checks") match
+          case Some(Json.JArr(values)) => values
+          case _ => Nil
+      case _ =>
+        Nil
+
   private def maxRegressionPct(comparisons: List[WorkloadComparison], workloadKind: String): Long =
     comparisons.filter(_.workloadKind == workloadKind).map(_.regressionPct).maxOption.getOrElse(0L)
 
@@ -304,6 +341,20 @@ object PerformanceBenchmark:
             report <- parseReport(json)
           yield report
     else Left(error("benchmark.baseline-not-found", s"Baseline report '$path' does not exist"))
+
+  private def loadResourceReport(resourcePath: String): Either[VeriqenError, Report] =
+    Option(getClass.getResourceAsStream(resourcePath)) match
+      case Some(stream) =>
+        try
+          val source = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+          for
+            json <- JsonParser.parse(source).left.map(jsonErrorToBenchmark)
+            report <- parseReport(json)
+          yield report
+        finally
+          stream.close()
+      case None =>
+        Left(error("benchmark.baseline-not-found", s"Baseline resource '$resourcePath' does not exist"))
 
   private def parseReport(json: Json): Either[VeriqenError, Report] =
     for

@@ -179,6 +179,7 @@ object ReleaseRegistry:
   final case class ReleaseTransition(
       fromVersion: String,
       toVersion: String,
+      performanceBaseline: String,
       changes: List[SemanticChange],
       actions: List[ActionTemplate],
       reviewSites: List[ReviewSiteTemplate],
@@ -191,6 +192,7 @@ object ReleaseRegistry:
         "toolchain_version" -> Json.str(toolchainVersion),
         "from_version" -> Json.str(fromVersion),
         "to_version" -> Json.str(toVersion),
+        "performance_baseline" -> Json.str(performanceBaseline),
         "changes" -> Json.arr(changes.map(_.toJson)*),
         "actions" -> Json.arr(actions.map(_.toJson())*),
         "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
@@ -334,17 +336,22 @@ object ReleaseRegistry:
         toolchainVersion: String,
         manifest: WorkspaceManifest.State
     ): Either[VeriqenError, Json] =
-      automaticActionSatisfaction(targetPath, manifest).map { automaticSatisfaction =>
+      for
+        automaticSatisfaction <- automaticActionSatisfaction(targetPath, manifest)
+        performanceGate <- PerformanceBenchmark.releaseGate(performanceBaseline, "default")
+      yield
         val pendingAutomatic = automaticSatisfaction.filter(!_._2).map(_._1)
         val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
         val pendingReview = reviewSites.filter(site => !manifest.reviewSiteSatisfied(site.siteId))
         val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
-        val validationIds = validationRequirementIds
+        val performanceReady = performanceGate.passed
+        val validationIds = (validationRequirementIds ++ PerformanceBenchmark.performanceValidationIds).distinct.sorted
         val validationDetails = MaintainerMetadata.validationsFor(validationIds)
 
         val decision =
           if pendingAutomatic.nonEmpty then "pending-automation"
           else if pendingManual.nonEmpty || pendingReview.nonEmpty || !packageGraphReady then "review-required"
+          else if !performanceReady then "performance-regression"
           else "ready"
 
         val blockers =
@@ -378,7 +385,16 @@ object ReleaseRegistry:
                       "entity_id" -> Json.str("workspace::migration-policy"),
                       "reason" -> Json.str("Package-graph checks are not yet satisfied.")
                     )
-                  ))
+                  )) ++ (if performanceReady then Nil
+                        else
+                          List(
+                            Json.obj(
+                              "kind" -> Json.str("validation"),
+                              "id" -> Json.str("compile-latency-check"),
+                              "entity_id" -> Json.str("toolchain::compile-latency-budget"),
+                              "reason" -> Json.str("Performance gate did not pass against the saved baseline.")
+                            )
+                          ))
 
         Json.obj(
           "schema_version" -> Json.str("1"),
@@ -387,19 +403,21 @@ object ReleaseRegistry:
           "target_path" -> Json.str(targetPath.toString),
           "from_version" -> Json.str(fromVersion),
           "to_version" -> Json.str(toVersion),
+          "performance_baseline" -> Json.str(performanceBaseline),
           "decision" -> Json.str(decision),
           "workspace" -> manifest.toInspectJson,
           "summary" -> Json.obj(
             "automatic_actions_pending" -> Json.num(pendingAutomatic.size),
             "manual_actions_pending" -> Json.num(pendingManual.size),
             "review_sites_pending" -> Json.num(pendingReview.size),
-            "package_graph_ready" -> Json.bool(packageGraphReady)
+            "package_graph_ready" -> Json.bool(packageGraphReady),
+            "performance_ready" -> Json.bool(performanceReady)
           ),
           "blockers" -> Json.arr(blockers*),
+          "performance_gate" -> performanceGate.json,
           "required_validations" -> Json.arr(validationIds.map(Json.str)*),
           "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
         )
-      }
 
     def impactSummaryJson(
         entityId: String,

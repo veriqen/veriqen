@@ -10,16 +10,21 @@
     "target_path",
     "from_version",
     "to_version",
+    "performance_baseline",
     "decision",
     "workspace",
     "summary",
     "blockers",
+    "performance_gate",
     "required_validations",
     "required_validation_details"
   ],
   "properties": {
     "schema_version": { "const": "1" },
-    "kind": { "const": "release-gate" }
+    "kind": { "const": "release-gate" },
+    "performance_gate": {
+      "$ref": "../performance/performance-gate-report.schema.json"
+    }
   },
   "additionalProperties": true
 }

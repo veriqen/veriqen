@@ -167,6 +167,11 @@ fast-first performance policy. `benchmark compare` and `benchmark gate` can now 
 fresh run against a saved baseline report and emit machine-readable regression / gate
 results.
 
+Release gating now consumes that same performance machinery through release-pair baseline
+artifacts. `query release-pair` exposes the saved `performance_baseline`, and
+`query release-gate` embeds the corresponding `performance_gate` result in the readiness
+decision.
+
 ## Working thesis
 
 Modern languages are still mostly built around human maintenance loops: humans read the

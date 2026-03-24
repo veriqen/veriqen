@@ -99,6 +99,7 @@ object ReleaseArtifactLoader:
       _ <- expectString(root, "kind", "release-transition")
       fromVersion <- stringField(root, "from_version")
       toVersion <- stringField(root, "to_version")
+      performanceBaseline <- stringField(root, "performance_baseline")
       changes <- changesField(root)
       actions <- actionsField(root)
       reviewSites <- reviewSitesField(root)
@@ -107,6 +108,7 @@ object ReleaseArtifactLoader:
       ReleaseRegistry.ReleaseTransition(
         fromVersion = fromVersion,
         toVersion = toVersion,
+        performanceBaseline = performanceBaseline,
         changes = changes,
         actions = actions,
         reviewSites = reviewSites,

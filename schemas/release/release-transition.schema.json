@@ -9,6 +9,7 @@
     "kind",
     "from_version",
     "to_version",
+    "performance_baseline",
     "changes",
     "actions",
     "review_sites",

@@ -612,4 +612,14 @@ This repository inherits the general persona and memory guidance from
 - That means compile latency and runtime envelope are starting to enter the same kind of
   explicit maintenance loop as migrations and syntax confusion, which feels very right
   for Veriqen.
+
+### 2026-03-24: release-aware performance baselines
+
+- We connected performance policy to release governance by embedding `performance_gate`
+  directly into `query release-gate`.
+- Release transitions now carry an explicit `performance_baseline`, so readiness is judged
+  against the saved baseline for that concrete release pair instead of a single global
+  default.
+- `release validate-artifact` and `release validate-index` now also verify those baseline
+  references, which makes release metadata itself more self-checking.
 </INSTRUCTIONS>
