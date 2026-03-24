@@ -3,6 +3,7 @@ package veriqen
 sealed trait TokenKind
 
 object TokenKind:
+  case object Fn extends TokenKind
   case object Def extends TokenKind
   case object Enum extends TokenKind
   case object Case extends TokenKind
@@ -153,6 +154,7 @@ object Lexer:
         advance()
       val text = builder.result()
       val kind = text match
+        case "fn" => TokenKind.Fn
         case "def" => TokenKind.Def
         case "enum" => TokenKind.Enum
         case "case" => TokenKind.Case

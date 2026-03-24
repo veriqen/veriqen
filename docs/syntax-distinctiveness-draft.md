@@ -27,7 +27,7 @@ mode of becoming "Scala in costume".
 The following are worth retaining because they help both humans and models transfer useful
 structure:
 
-- `def` for named function definitions,
+- explicit keyword-led function declarations with named parameters and return types,
 - `enum` plus `case` for algebraic data declarations,
 - `match` for pattern-based branching,
 - square-bracket generic parameters such as `Option[A]`,
@@ -41,23 +41,30 @@ They become liabilities only when paired with too many other Scala-identical cue
 
 ### 4.1 Function body shape
 
-Canonical Veriqen definitions should use brace-bodied forms:
+Canonical Veriqen definitions should use `fn` plus brace-bodied forms:
 
 ```veri
-def main(): Int {
+fn main(): Int {
   42
 }
 ```
 
-This should remain the preferred shape even if bootstrap compatibility accepts legacy
-`def ... = expr` forms temporarily.
+This should remain the preferred shape; legacy surface `def` forms should be treated as
+obsolete rather than as equal-status alternatives.
+
+The choice of `fn` is deliberate:
+
+- it avoids the strongest Scala cue (`def`),
+- it avoids the strongest Kotlin cue (`fun`),
+- and it still stays distinguishable from Rust because Veriqen keeps explicit
+  `effects [...]`, Scala-family `enum`/`case`, and other non-Rust surface markers.
 
 ### 4.2 Explicit effect marker
 
 Effect clauses should remain visibly Veriqen:
 
 ```veri
-def main(): Int effects [Io] {
+fn main(): Int effects [Io] {
   42
 }
 ```
@@ -93,7 +100,7 @@ Veriqen should preserve a small set of always-on markers that are present often 
 models to anchor on them quickly:
 
 - `.veri` source extension,
-- brace-bodied `def`,
+- `fn`-based declarations,
 - explicit `effects [...]`,
 - and canonical examples that consistently use these forms.
 
@@ -152,15 +159,15 @@ bleed in automated maintenance loops.
 
 For the current bootstrap:
 
-- brace-bodied `def` is canonical,
+- `fn` is the canonical and accepted function keyword,
 - `effects [...]` is canonical,
 - the legacy `effect [...]` keyword is a migration target,
-- and legacy `def ... = expr` remains accepted only as bootstrap compatibility.
+- and legacy surface `def` forms are rejected rather than tolerated.
 
 ## 10. Open questions
 
-1. Should Veriqen eventually reject `def ... = expr` entirely, or keep it as a migration
-   input indefinitely?
+1. Should Veriqen eventually add an automatic migration path from legacy `def` syntax, or
+   keep rejection-only behavior until such a rule exists?
 2. Which future module/import syntax best preserves recognizability without drifting into
    Scala-specific habits?
 3. Should canonical formatting be enforced before larger source migrations are introduced?

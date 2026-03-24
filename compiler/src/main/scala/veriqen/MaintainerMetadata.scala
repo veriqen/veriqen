@@ -173,10 +173,10 @@ object MaintainerMetadata:
       InvariantRecord(
         id = "syntax.model-disambiguation-visible",
         subsystem = "surface-syntax",
-        summary = "Canonical Veriqen surface forms remain distinguishable from adjacent Scala-family languages through stable always-on markers.",
+        summary = "Canonical Veriqen surface forms remain distinguishable from adjacent Scala-, Kotlin-, and Rust-like languages through stable always-on markers.",
         checkedBy = List("parser.parse-module", "docs.syntax-distinctiveness"),
         relatedPasses = List("parser.parse-module", "migration.apply"),
-        relatedEntities = List("syntax::definition-body-form", "syntax::model-disambiguation-markers")
+        relatedEntities = List("syntax::function-declaration-keyword", "syntax::model-disambiguation-markers")
       ),
       InvariantRecord(
         id = "type.top-level-contracts-explicit",
@@ -235,11 +235,11 @@ object MaintainerMetadata:
         outputs = List("module-ast"),
         guarantees = List(
           "brace-delimited syntax is parsed deterministically",
-          "canonical brace-bodied defs stay distinguishable from nearby Scala-family syntax",
+          "canonical `fn` declarations stay distinguishable from nearby Scala-family syntax",
           "all AST nodes retain source spans for diagnostics and inspection"
         ),
         invariants = List("parse.brace-structured-syntax", "syntax.model-disambiguation-visible"),
-        requiredRegressions = List("parser/brace-module", "parser/brace-bodied-def", "parser/match-expr")
+        requiredRegressions = List("parser/brace-module", "parser/fn-declaration", "parser/match-expr")
       ),
       PassContractRecord(
         id = "checker.collect-signatures",
@@ -337,10 +337,10 @@ object MaintainerMetadata:
         requiredValidations = List("typecheck")
       ),
       EntityRecord(
-        id = "syntax::definition-body-form",
+        id = "syntax::function-declaration-keyword",
         entityKind = "syntax",
         subsystem = "parser",
-        summary = "Canonical Veriqen function definitions use brace-bodied forms such as `def main(): Int { ... }`; legacy `= expr` forms remain bootstrap-compatible but are not the preferred surface.",
+        summary = "Canonical Veriqen function declarations use the `fn` keyword in brace-bodied forms such as `fn main(): Int { ... }`; legacy surface `def` syntax is rejected by the parser.",
         sourceOfTruth = "surface syntax + parser + examples",
         effects = Nil,
         relatedInvariants = List("parse.brace-structured-syntax", "syntax.model-disambiguation-visible"),
@@ -352,7 +352,7 @@ object MaintainerMetadata:
         id = "syntax::model-disambiguation-markers",
         entityKind = "syntax",
         subsystem = "surface-syntax",
-        summary = "Veriqen keeps Scala-family familiarity while using always-on markers such as `.veri`, brace-bodied defs, and explicit `effects [...]` clauses to avoid silent fallback into Scala mode.",
+        summary = "Veriqen keeps nearby-language familiarity while using always-on markers such as `.veri`, canonical `fn` declarations, and explicit `effects [...]` clauses to avoid silent fallback into Scala, Kotlin, or Rust mode.",
         sourceOfTruth = "syntax-distinctiveness policy + parser + examples",
         effects = Nil,
         relatedInvariants = List("syntax.model-disambiguation-visible", "parse.effect-clause-keyword-canonical"),

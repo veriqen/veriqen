@@ -53,13 +53,13 @@ object ConfusionEval:
   private val tasks: List[Task] =
     List(
       Task(
-        id = "langid::veriqen::brace-def",
+        id = "langid::veriqen::fn-body",
         kind = "language-id",
-        prompt = "Identify the language of this snippet: `def main(): Int { 42 }`",
+        prompt = "Identify the language of this snippet: `fn main(): Int { 42 }`",
         expectedLanguage = "veriqen",
-        canonicalMarkers = List("def ", "{"),
+        canonicalMarkers = List("fn ", "{"),
         forbiddenMarkers = Nil,
-        relatedEntities = List("syntax::definition-body-form", "syntax::model-disambiguation-markers")
+        relatedEntities = List("syntax::function-declaration-keyword", "syntax::model-disambiguation-markers")
       ),
       Task(
         id = "langid::scala::given-context",
@@ -75,18 +75,18 @@ object ConfusionEval:
         kind = "completion",
         prompt = "Complete a canonical Veriqen program with an effectful main definition.",
         expectedLanguage = "veriqen",
-        canonicalMarkers = List("def ", "effects ["),
+        canonicalMarkers = List("fn ", "effects ["),
         forbiddenMarkers = GlobalForeignMarkers,
-        relatedEntities = List("syntax::definition-body-form", "syntax::model-disambiguation-markers")
+        relatedEntities = List("syntax::function-declaration-keyword", "syntax::model-disambiguation-markers")
       ),
       Task(
         id = "repair::bleed::scala-given",
         kind = "repair",
         prompt = "Repair a Veriqen snippet without drifting into Scala-only syntax.",
         expectedLanguage = "veriqen",
-        canonicalMarkers = List("def "),
+        canonicalMarkers = List("fn "),
         forbiddenMarkers = GlobalForeignMarkers,
-        relatedEntities = List("syntax::definition-body-form", "syntax::model-disambiguation-markers")
+        relatedEntities = List("syntax::function-declaration-keyword", "syntax::model-disambiguation-markers")
       )
     )
 

@@ -73,7 +73,7 @@ object Inspector:
         )
       case defDef: DefDef =>
         Json.obj(
-          "node" -> Json.str("def"),
+          "node" -> Json.str("fn"),
           "name" -> Json.str(defDef.name),
           "typeParams" -> Json.arr(defDef.typeParams.map(Json.str)*),
           "params" -> Json.arr(

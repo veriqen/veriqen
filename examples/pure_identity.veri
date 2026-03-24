@@ -1,8 +1,8 @@
-def identity[A](value: A): A {
+fn identity[A](value: A): A {
   value
 }
 
-def main(): Int {
+fn main(): Int {
   val answer = identity(41);
   answer + 1
 }

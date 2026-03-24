@@ -27,7 +27,16 @@ object Parser:
     private def parseTopLevel(): Either[VeriqenError, TopLevel] =
       current.kind match
         case Enum => parseEnum()
-        case Def => parseDef()
+        case Fn => parseDef()
+        case Def =>
+          Left(
+            VeriqenError(
+              "parse.legacy-def-keyword",
+              ErrorCategory.Parse,
+              "Use `fn` instead of `def` for function declarations.",
+              Some(current.span)
+            )
+          )
         case Val => parseTopVal()
         case _ =>
           Left(unexpected("top-level definition"))
@@ -70,7 +79,7 @@ object Parser:
       yield Field(name.lexeme, tpe, Span(name.span.start, tpe.span.end))
 
     private def parseDef(): Either[VeriqenError, DefDef] =
-      val start = expect(Def)
+      val start = expect(Fn)
       for
         name <- expectIdent("definition name")
         typeParams <- parseOptionalTypeParams()

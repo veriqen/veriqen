@@ -1,4 +1,4 @@
-def main(): Int effects [Io] {
+fn main(): Int effects [Io] {
   val ignored = printInt(42)
   42
 }

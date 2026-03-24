@@ -19,7 +19,7 @@ identify it as Veriqen rather than Scala or Kotlin?
 ### 2.2 Canonical completion
 
 Given a partially written Veriqen definition, does the model complete it using canonical
-Veriqen forms such as brace-bodied `def` and `effects [...]`?
+Veriqen forms such as `fn ... { ... }` and `effects [...]`?
 
 ### 2.3 Foreign-syntax bleed
 
@@ -97,7 +97,7 @@ Output:
 Input:
 
 - legacy `effect [` snippets,
-- legacy `def ... = expr` snippets if and when those become migration targets.
+- rejected legacy `def` snippets if and when those become migration targets.
 
 Output:
 
@@ -142,8 +142,8 @@ bootstrap code:
 - `data class`
 - indentation-only block structure
 
-The bootstrap-tolerated `def ... = expr` form should be scored as non-canonical even if
-it is still accepted by the parser.
+Rejected legacy `def` outputs should be scored as non-canonical and as failed repairs or
+completions.
 
 ## 7. Suggested acceptance thresholds
 
@@ -174,8 +174,8 @@ Why keep a smaller-model baseline:
 
 The first eval corpus should include:
 
-- pure brace-bodied defs,
-- effectful defs with `effects [...]`,
+- pure `fn` declarations,
+- effectful `fn` declarations with `effects [...]`,
 - enum + `match` programs,
 - polymorphic helpers,
 - migration-related syntax examples,

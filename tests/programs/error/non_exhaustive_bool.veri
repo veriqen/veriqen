@@ -1,9 +1,9 @@
-def flagToInt(flag: Bool): Int {
+fn flagToInt(flag: Bool): Int {
   flag match {
     case true => 1
   }
 }
 
-def main(): Int {
+fn main(): Int {
   flagToInt(false)
 }

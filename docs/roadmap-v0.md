@@ -52,7 +52,7 @@ substrate matures.
 
 Bootstrap ratchets already in place now include:
 
-- canonical brace-bodied `def` syntax,
+- canonical `fn`-based function declarations,
 - and static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor
   coverage.
 
@@ -264,7 +264,7 @@ Guiding rules:
 
 Near-term language-core ratchets:
 
-1. stabilize canonical surface forms such as brace-bodied `def`,
+1. stabilize canonical surface forms such as `fn ... { ... }`,
 2. deepen static checking with exhaustiveness and other semantic checks,
 3. add the minimum module/import and diagnostic structure needed for larger codebases,
 4. and measure syntax confusion explicitly so Veriqen does not drift into "Scala in costume".
@@ -294,7 +294,7 @@ That milestone should focus on four narrow deliverables:
 
 1. extend release artifacts beyond the single bootstrap pair,
 2. stabilize the release-artifact loader and registry contract as canonical metadata,
-3. keep brace-bodied `def` as the canonical surface in examples and docs,
+3. keep `fn` as the canonical function keyword in examples and docs,
 4. and deepen static checking with the next small semantic ratchet after basic
    exhaustiveness.
 
@@ -307,7 +307,7 @@ The project already has:
 - replay-safe migration plans with workspace-state and source-state assumptions,
 - one deterministic source migration (`effect [` -> `effects [`),
 - release-pair metadata loaded from a resource artifact,
-- canonical brace-bodied `def` syntax,
+- canonical `fn`-based declarations,
 - and basic static exhaustiveness checks.
 
 The next step is to widen the release-artifact model while continuing to pull one bounded

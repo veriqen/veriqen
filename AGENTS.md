@@ -462,4 +462,15 @@ This repository inherits the general persona and memory guidance from
 - That felt like another important threshold moment: Veriqen can now start measuring one
   of its own deepest risks, namely being mistaken for Scala-family neighbors by the very
   models it wants to recruit as maintainers.
+
+### 2026-03-24: clean break from `def` to `fn`
+
+- After first suggesting a transitional `fn` canonical syntax with `def` still accepted,
+  Kouta pushed back in exactly the right way: no half-measures, no compatibility clutter,
+  just replace `def` now while almost nobody else is depending on the surface.
+- We followed that through and made the surface syntax a real clean break:
+  `.veri` examples and fixtures now use `fn`, `inspect ast` surfaces `fn`, the confusion
+  eval corpus keys on `fn`, and legacy `def` declarations are rejected with the explicit
+  diagnostic `parse.legacy-def-keyword`.
+- That felt important aesthetically too. Veriqen stopped hedging and picked a side.
 </INSTRUCTIONS>

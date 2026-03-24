@@ -1,4 +1,4 @@
-def main(): Int {
+fn main(): Int {
   val nope = true;
   nope + 1
 }

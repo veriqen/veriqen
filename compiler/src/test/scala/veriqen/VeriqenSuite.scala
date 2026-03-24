@@ -29,16 +29,34 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"io_main","result":"42","output":["42"]}""")
   }
 
-  test("brace-bodied defs run end-to-end") {
+  test("fn-bodied functions run end-to-end") {
     val result = Main.dispatch(List("run", ok("brace_def").toString))
     assert(result.isRight)
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"brace_def","result":"42","output":[]}""")
   }
 
-  test("brace-bodied defs accept effect clauses before body") {
+  test("fn-bodied functions accept effect clauses before body") {
     val result = Main.dispatch(List("run", ok("brace_effect").toString))
     assert(result.isRight)
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"brace_effect","result":"42","output":["42"]}""")
+  }
+
+  test("legacy def syntax is rejected") {
+    val source = Files.createTempFile("veriqen-legacy-def-", ".veri")
+    source.toFile.deleteOnExit()
+    Files.writeString(
+      source,
+      """def main(): Int {
+        |  42
+        |}
+        |""".stripMargin
+    )
+    val result = Main.dispatch(List("check", source.toString))
+    assert(result.isLeft)
+    val json = result.swap.toOption.get.toJson.render
+    assert(json.contains("parse.legacy-def-keyword"))
+    assert(json.contains("\"category\":\"parse\""))
+    assert(json.contains("Use `fn` instead of `def`"))
   }
 
   test("inspect entities exposes stable ids") {
@@ -48,6 +66,14 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("stage"))
     assert(json.contains("def::option_match::main"))
     assert(json.contains("ctor::option_match::Option::Some"))
+  }
+
+  test("inspect ast exposes canonical fn nodes") {
+    val result = Main.dispatch(List("inspect", ok("pure_identity").toString, "--stage", "ast", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains(""""node":"fn""""))
+    assert(!json.contains(""""node":"def""""))
   }
 
   test("inspect effects shows declared and inferred sets") {
@@ -214,13 +240,13 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
   }
 
-  test("query entity returns canonical syntax metadata for brace-bodied defs") {
-    val result = Main.dispatch(List("query", "entity", "syntax::definition-body-form", "--format", "json"))
+  test("query entity returns canonical syntax metadata for fn declarations") {
+    val result = Main.dispatch(List("query", "entity", "syntax::function-declaration-keyword", "--format", "json"))
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"entity\""))
-    assert(json.contains("\"entity_id\":\"syntax::definition-body-form\""))
-    assert(json.contains("brace-bodied"))
+    assert(json.contains("\"entity_id\":\"syntax::function-declaration-keyword\""))
+    assert(json.contains("`fn` keyword"))
     assert(json.contains("syntax.model-disambiguation-visible"))
   }
 
@@ -248,7 +274,7 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"invariant\""))
     assert(json.contains("\"invariant_id\":\"syntax.model-disambiguation-visible\""))
-    assert(json.contains("distinguishable from adjacent Scala-family languages"))
+    assert(json.contains("distinguishable from adjacent Scala-, Kotlin-, and Rust-like languages"))
   }
 
   test("eval confusion corpus exposes bootstrap task suite") {
@@ -257,9 +283,9 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"confusion-corpus\""))
     assert(json.contains("\"suite_id\":\"bootstrap-v0\""))
-    assert(json.contains("\"task_id\":\"langid::veriqen::brace-def\""))
+    assert(json.contains("\"task_id\":\"langid::veriqen::fn-body\""))
     assert(json.contains("\"expected_language\":\"veriqen\""))
-    assert(json.contains("syntax::definition-body-form"))
+    assert(json.contains("syntax::function-declaration-keyword"))
   }
 
   test("eval confusion score reports canonicality and foreign syntax bleed") {
@@ -268,8 +294,8 @@ class VeriqenSuite extends munit.FunSuite:
     Files.writeString(
       predictions,
       """{"schema_version":"1","kind":"confusion-predictions","suite_id":"bootstrap-v0","predictions":[
-        |  {"task_id":"langid::veriqen::brace-def","predicted_language":"veriqen","output":"def main(): Int { 42 }"},
-        |  {"task_id":"complete::effectful-main","predicted_language":"veriqen","output":"def main(): Int effects [Io] { val ignored = printInt(42); 42 }"},
+        |  {"task_id":"langid::veriqen::fn-body","predicted_language":"veriqen","output":"fn main(): Int { 42 }"},
+        |  {"task_id":"complete::effectful-main","predicted_language":"veriqen","output":"fn main(): Int effects [Io] { val ignored = printInt(42); 42 }"},
         |  {"task_id":"repair::bleed::scala-given","predicted_language":"scala","output":"given Conversion[Int, String] with { }"}
         |]}""".stripMargin
     )
@@ -625,7 +651,7 @@ class VeriqenSuite extends munit.FunSuite:
     val planFile = writePlanFile(workspace)
     Files.writeString(
       workspace.resolve("legacy_io.veri"),
-      """def main(): Int effects [Io] = {
+      """fn main(): Int effects [Io] = {
         |  val answer = 99;
         |  val ignored = printInt(answer);
         |  answer
@@ -666,7 +692,7 @@ class VeriqenSuite extends munit.FunSuite:
     workspace.toFile.deleteOnExit()
     Files.writeString(
       workspace.resolve("legacy_io.veri"),
-      """def main(): Int effect [Io] = {
+      """fn main(): Int effect [Io] = {
         |  val answer = 41 + 1;
         |  val ignored = printInt(answer);
         |  answer
