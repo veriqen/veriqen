@@ -1,6 +1,15 @@
 package veriqen
 
 object Inspector:
+  def inspectWorkspace(targetPath: java.nio.file.Path): Either[VeriqenError, Json] =
+    WorkspaceManifest.loadForTarget(targetPath).map { manifest =>
+      Json.obj(
+        "status" -> Json.str("ok"),
+        "stage" -> Json.str("workspace"),
+        "data" -> manifest.toInspectJson
+      )
+    }
+
   def inspectAst(module: Module): Json =
     Json.obj(
       "status" -> Json.str("ok"),

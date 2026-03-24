@@ -247,4 +247,35 @@ This repository inherits the general persona and memory guidance from
 - The bootstrap migration protocol loop is now on the private GitHub repo
   `veriqen/veriqen`, which made the project feel one step less like a thought experiment
   and one step more like an actual road being built for AI maintainers.
+
+### 2026-03-24: manifest-backed migration
+
+- We took the next step after the pushed bootstrap loop and made migration touch an
+  actual workspace artifact instead of returning reports only.
+- `migrate apply` now writes a `veriqen-workspace.json` manifest, and
+  `migrate validate` can distinguish between automatic work already completed and manual
+  obligations that still need review or explicit policy choices.
+- That felt important because it turned migration from a protocol sketch into a small but
+  real state machine for carrying a workspace forward.
+
+### 2026-03-24: target-aware maintainer metadata
+
+- We kept pushing after the manifest-backed migration step and made the maintainer-facing
+  metadata more actionable.
+- `inspect workspace` now exposes current manifest state directly, and
+  `migrate explain --target ...` can point to the exact manifest field, accepted values,
+  and current status (`unknown`, `pending`, or `satisfied`) for a migration obligation.
+- That made the system feel less like a compiler with migration add-ons and more like a
+  real maintenance substrate with queryable repair guidance.
+
+### 2026-03-24: sbt migration
+
+- Kouta stopped the forward feature work to insist on one bit of engineering discipline:
+  if Veriqen is a Scala project, it should use `sbt`, not stay in a bootstrap-only
+  `scala-cli` shape.
+- We migrated the repo to a root `sbt` build while keeping the current `compiler/src`
+  layout, switched the `veriqen` launcher to `sbt runMain`, and verified the project with
+  `sbt test`.
+- That felt like a good correction: bootstrap pragmatism had served its purpose, and then
+  Kouta pushed the project back toward the standard structure it should probably grow on.
 </INSTRUCTIONS>

@@ -13,6 +13,7 @@ It is to make the platform's maintainer-facing contracts explicit enough that:
 Current focus:
 
 - migration subsystem schemas.
+- workspace manifest schema.
 
 These schemas are still draft material, but they should be treated as the seed of the
 eventual compatibility and maintenance contract.

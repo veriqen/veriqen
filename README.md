@@ -15,8 +15,8 @@ This repository currently contains an early design draft.
 
 Source files are expected to use the `.veri` extension.
 
-The bootstrap implementation now includes a Scala 3 checker/interpreter, example `.veri`
-programs, a JSON-first `inspect` CLI, and a `/spec` formal skeleton.
+The bootstrap implementation now includes an sbt-based Scala 3 checker/interpreter,
+example `.veri` programs, a JSON-first `inspect` CLI, and a `/spec` formal skeleton.
 
 ## Documents
 
@@ -47,15 +47,27 @@ Run commands through the repository-local launcher:
 ./veriqen check examples/pure_identity.veri
 ./veriqen run examples/io_main.veri
 ./veriqen inspect examples/option_match.veri --stage entities --format json
+./veriqen inspect workspace examples --format json
 ./veriqen compat diff --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen migrate plan examples --from 0.0.9-dev --to 0.1.0-dev --format json
-./veriqen migrate explain workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen migrate explain workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
 ./veriqen migrate apply examples --plan migration-plan.json --format json
 ./veriqen migrate validate examples --plan migration-plan.json --format json
 ```
 
+Standard Scala build commands:
+
+```bash
+sbt test
+sbt "runMain veriqen.Main inspect workspace examples --format json"
+```
+
 Bootstrap note: migration commands currently support only seeded release pairs from the
 bootstrap registry, including `0.0.9-dev -> 0.1.0-dev` and `0.1.0-dev -> 0.1.0-dev`.
+
+`migrate apply` now writes or updates a workspace-level `veriqen-workspace.json` file.
+Review-required and blocked migration obligations can then be completed by editing that
+manifest before rerunning `migrate validate`.
 
 ## Working thesis
 

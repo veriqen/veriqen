@@ -38,6 +38,13 @@ object MigrationPlanFile:
         "failed_checks" -> Json.arr(failedChecks.map(Json.str)*)
       )
 
+  final case class ApplyOutcome(
+      manifest: WorkspaceManifest.State,
+      appliedActions: List[String],
+      skippedActions: List[String],
+      reviewSitesRemaining: List[String]
+  )
+
   def load(pathText: String): Either[VeriqenError, LoadedPlan] =
     val planPath = Path.of(pathText).toAbsolutePath.normalize
     for
@@ -81,75 +88,146 @@ object MigrationPlanFile:
           )
     yield targetPath
 
-  def applyReport(plan: LoadedPlan): Json =
-    val automatic = plan.actionIds.filter(_.mode == "automatic").map(_.actionId)
-    val skipped = plan.actionIds.filter(_.mode != "automatic").map(_.actionId)
-    val validation = pendingValidation(plan)
-    val status =
-      if skipped.nonEmpty || plan.reviewSiteIds.nonEmpty || validation.failedChecks.nonEmpty then "partial"
-      else "applied"
+  def applyReport(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, Json] =
+    applyPlan(plan, targetPath).map { outcome =>
+      val validation = pendingValidation(plan, outcome.manifest, outcome.reviewSitesRemaining, outcome.skippedActions)
+      val status =
+        if outcome.skippedActions.nonEmpty || outcome.reviewSitesRemaining.nonEmpty || validation.failedChecks.nonEmpty then "partial"
+        else "applied"
 
-    Json.obj(
-      "schema_version" -> Json.str("1"),
-      "kind" -> Json.str("migration-report"),
-      "toolchain_version" -> Json.str(MigrationCli.CurrentToolchainVersion),
-      "plan_id" -> Json.str(plan.planId),
-      "execution_id" -> Json.str(s"apply::${plan.planId}"),
-      "from_version" -> Json.str(plan.fromVersion),
-      "to_version" -> Json.str(plan.toVersion),
-      "status" -> Json.str(status),
-      "applied_actions" -> Json.arr(automatic.map(Json.str)*),
-      "skipped_actions" -> Json.arr(skipped.map(Json.str)*),
-      "review_sites_remaining" -> Json.arr(plan.reviewSiteIds.map(Json.str)*),
-      "validation_results" -> validation.toJson,
-      "diagnostics" -> Json.arr(
-        Json.obj(
-          "code" -> Json.str("migration.validation-pending"),
-          "category" -> Json.str("migration"),
-          "message" -> Json.str("Migration actions were planned, but validation has not been executed yet.")
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("migration-report"),
+        "toolchain_version" -> Json.str(MigrationCli.CurrentToolchainVersion),
+        "plan_id" -> Json.str(plan.planId),
+        "execution_id" -> Json.str(s"apply::${plan.planId}"),
+        "from_version" -> Json.str(plan.fromVersion),
+        "to_version" -> Json.str(plan.toVersion),
+        "status" -> Json.str(status),
+        "applied_actions" -> Json.arr(outcome.appliedActions.map(Json.str)*),
+        "skipped_actions" -> Json.arr(outcome.skippedActions.map(Json.str)*),
+        "review_sites_remaining" -> Json.arr(outcome.reviewSitesRemaining.map(Json.str)*),
+        "validation_results" -> validation.toJson,
+        "diagnostics" -> Json.arr(
+          Json.obj(
+            "code" -> Json.str("migration.validation-pending"),
+            "category" -> Json.str("migration"),
+            "message" -> Json.str("Migration actions were applied to the workspace manifest, but validation has not been executed yet.")
+          ),
+          Json.obj(
+            "code" -> Json.str("migration.manifest-updated"),
+            "category" -> Json.str("migration"),
+            "message" -> Json.str(s"Workspace manifest updated at '${outcome.manifest.manifestPath}'.")
+          )
         )
       )
-    )
+    }
 
-  def validateReport(plan: LoadedPlan, targetPath: Path, strict: Boolean): Json =
-    val validation = runValidation(plan, targetPath, strict)
-    val status =
-      if validation.failedChecks.isEmpty then "validated"
-      else if strict && plan.reviewSiteIds.nonEmpty then "failed"
-      else if validation.typecheckPassed && validation.testsPassed && validation.benchmarksPassed then "partial"
-      else "failed"
+  def validateReport(plan: LoadedPlan, targetPath: Path, strict: Boolean): Either[VeriqenError, Json] =
+    for
+      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+    yield
+      val reviewSitesRemaining = unresolvedReviewSites(plan, manifest)
+      val skippedActions = unresolvedManualActions(plan, manifest)
+      val appliedActions = resolvedAutomaticActions(plan, manifest)
+      val validation = runValidation(plan, targetPath, manifest, reviewSitesRemaining, skippedActions, strict)
+      val hasExecutionFailure = !validation.typecheckPassed || !validation.testsPassed || !validation.benchmarksPassed
+      val hasStrictFailure =
+        strict && (!validation.packageGraphPassed || reviewSitesRemaining.nonEmpty || skippedActions.nonEmpty)
+      val status =
+        if hasExecutionFailure || hasStrictFailure then "failed"
+        else if reviewSitesRemaining.nonEmpty || skippedActions.nonEmpty then "partial"
+        else if !validation.packageGraphPassed then "partial"
+        else "validated"
 
-    val diagnostics =
-      validation.failedChecks.map { check =>
-        Json.obj(
-          "code" -> Json.str("migration.validation-failed"),
-          "category" -> Json.str("migration"),
-          "message" -> Json.str(s"Validation requirement failed: $check")
-        )
+      val diagnostics =
+        validation.failedChecks.map { check =>
+          Json.obj(
+            "code" -> Json.str("migration.validation-failed"),
+            "category" -> Json.str("migration"),
+            "message" -> Json.str(s"Validation requirement failed: $check")
+          )
+        }
+
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("migration-report"),
+        "toolchain_version" -> Json.str(MigrationCli.CurrentToolchainVersion),
+        "plan_id" -> Json.str(plan.planId),
+        "execution_id" -> Json.str(s"validate::${plan.planId}"),
+        "from_version" -> Json.str(plan.fromVersion),
+        "to_version" -> Json.str(plan.toVersion),
+        "status" -> Json.str(status),
+        "applied_actions" -> Json.arr(appliedActions.map(Json.str)*),
+        "skipped_actions" -> Json.arr(skippedActions.map(Json.str)*),
+        "review_sites_remaining" -> Json.arr(reviewSitesRemaining.map(Json.str)*),
+        "validation_results" -> validation.toJson,
+        "diagnostics" -> Json.arr(diagnostics*)
+      )
+
+  private def applyPlan(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, ApplyOutcome] =
+    for
+      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+      updatedManifest <- applyAutomaticActions(plan, manifest)
+      writtenManifest <- WorkspaceManifest.write(updatedManifest)
+    yield
+      ApplyOutcome(
+        manifest = writtenManifest,
+        appliedActions = resolvedAutomaticActions(plan, writtenManifest),
+        skippedActions = unresolvedManualActions(plan, writtenManifest),
+        reviewSitesRemaining = unresolvedReviewSites(plan, writtenManifest)
+      )
+
+  private def applyAutomaticActions(
+      plan: LoadedPlan,
+      manifest: WorkspaceManifest.State
+  ): Either[VeriqenError, WorkspaceManifest.State] =
+    plan.actionIds
+      .filter(_.mode == "automatic")
+      .foldLeft[Either[VeriqenError, WorkspaceManifest.State]](Right(manifest)) { (acc, action) =>
+        acc.flatMap(state => applyAutomaticAction(action.actionId, plan, state))
       }
 
-    Json.obj(
-      "schema_version" -> Json.str("1"),
-      "kind" -> Json.str("migration-report"),
-      "toolchain_version" -> Json.str(MigrationCli.CurrentToolchainVersion),
-      "plan_id" -> Json.str(plan.planId),
-      "execution_id" -> Json.str(s"validate::${plan.planId}"),
-      "from_version" -> Json.str(plan.fromVersion),
-      "to_version" -> Json.str(plan.toVersion),
-      "status" -> Json.str(status),
-      "applied_actions" -> Json.arr(),
-      "skipped_actions" -> Json.arr(),
-      "review_sites_remaining" -> Json.arr(plan.reviewSiteIds.map(Json.str)*),
-      "validation_results" -> validation.toJson,
-      "diagnostics" -> Json.arr(diagnostics*)
-    )
+  private def applyAutomaticAction(
+      actionId: String,
+      plan: LoadedPlan,
+      manifest: WorkspaceManifest.State
+  ): Either[VeriqenError, WorkspaceManifest.State] =
+    actionId match
+      case "action::workspace::set-toolchain-version" =>
+        Right(manifest.withToolchainVersion(plan.toVersion))
+      case other =>
+        Left(migrationError("migration.unknown-automatic-action", s"Unknown automatic migration action '$other'"))
 
-  private def runValidation(plan: LoadedPlan, targetPath: Path, strict: Boolean): ValidationResult =
+  private def resolvedAutomaticActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
+    plan.actionIds
+      .filter(_.mode == "automatic")
+      .filter(action => manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
+      .map(_.actionId)
+
+  private def unresolvedManualActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
+    plan.actionIds
+      .filter(_.mode != "automatic")
+      .filterNot(action => manifest.manualActionSatisfied(action.actionId))
+      .map(_.actionId)
+
+  private def unresolvedReviewSites(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
+    plan.reviewSiteIds.filterNot(manifest.reviewSiteSatisfied)
+
+  private def runValidation(
+      plan: LoadedPlan,
+      targetPath: Path,
+      manifest: WorkspaceManifest.State,
+      reviewSitesRemaining: List[String],
+      skippedActions: List[String],
+      strict: Boolean
+  ): ValidationResult =
     val typecheckPassed =
       if plan.validation.requiresTypecheck then compileAllVeri(targetPath).isRight else true
     val testsPassed = plan.validation.requiredTests.isEmpty
     val benchmarksPassed = plan.validation.requiredBenchmarks.isEmpty
-    val packageGraphPassed = plan.validation.packageGraphChecks.isEmpty && (!strict || plan.reviewSiteIds.isEmpty)
+    val packageGraphPassed =
+      plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && (!strict || reviewSitesRemaining.isEmpty)
 
     val failedChecks =
       List(
@@ -157,21 +235,30 @@ object MigrationPlanFile:
         if testsPassed then None else Some("required-tests"),
         if benchmarksPassed then None else Some("required-benchmarks"),
         if packageGraphPassed then None else Some("package-graph"),
-        if strict && plan.reviewSiteIds.nonEmpty then Some("review-sites-remaining") else None
+        if strict && reviewSitesRemaining.nonEmpty then Some("review-sites-remaining") else None,
+        if strict && skippedActions.nonEmpty then Some("manual-actions-remaining") else None
       ).flatten
 
     ValidationResult(typecheckPassed, testsPassed, benchmarksPassed, packageGraphPassed, failedChecks)
 
-  private def pendingValidation(plan: LoadedPlan): ValidationResult =
+  private def pendingValidation(
+      plan: LoadedPlan,
+      manifest: WorkspaceManifest.State,
+      reviewSitesRemaining: List[String],
+      skippedActions: List[String]
+  ): ValidationResult =
     ValidationResult(
       typecheckPassed = !plan.validation.requiresTypecheck,
       testsPassed = plan.validation.requiredTests.isEmpty,
       benchmarksPassed = plan.validation.requiredBenchmarks.isEmpty,
-      packageGraphPassed = plan.validation.packageGraphChecks.isEmpty && plan.reviewSiteIds.isEmpty,
+      packageGraphPassed =
+        plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && reviewSitesRemaining.isEmpty && skippedActions.isEmpty,
       failedChecks =
         List(
           if plan.validation.requiresTypecheck then Some("typecheck-pending") else None,
-          if plan.validation.packageGraphChecks.nonEmpty || plan.reviewSiteIds.nonEmpty then Some("package-graph-pending") else None
+          if plan.validation.packageGraphChecks.nonEmpty || reviewSitesRemaining.nonEmpty || skippedActions.nonEmpty then
+            Some("package-graph-pending")
+          else None
         ).flatten
     )
 

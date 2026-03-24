@@ -2,6 +2,7 @@ package veriqen
 
 import java.nio.file.Files
 import java.nio.file.Path
+import scala.jdk.CollectionConverters.*
 
 class VeriqenSuite extends munit.FunSuite:
   private val repoRoot = Path.of(sys.props("user.dir"))
@@ -111,12 +112,15 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"entity-compatibility\""))
     assert(json.contains("\"compatibility\":\"review-migratable\""))
     assert(json.contains("\"requires_manual_review\":true"))
+    assert(json.contains("\"field\":\"migration_policy\""))
+    assert(json.contains("\"status\":\"unknown\""))
   }
 
   test("migrate apply returns migration report from a generated plan") {
-    val planFile = writePlanFile()
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
     val result = Main.dispatch(
-      List("migrate", "apply", repoRoot.resolve("examples").toString, "--plan", planFile.toString, "--format", "json")
+      List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")
     )
     assert(result.isRight)
     val json = result.toOption.get.render
@@ -124,12 +128,18 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"partial\""))
     assert(json.contains("action::workspace::set-toolchain-version"))
     assert(json.contains("review::workspace::migration-policy"))
+    val manifest = workspace.resolve(WorkspaceManifest.FileName)
+    assert(Files.exists(manifest))
+    val manifestJson = Files.readString(manifest)
+    assert(manifestJson.contains(s""""toolchain_version":"$currentVersion""""))
   }
 
   test("migrate validate returns validation report from a generated plan") {
-    val planFile = writePlanFile()
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
     val result = Main.dispatch(
-      List("migrate", "validate", repoRoot.resolve("examples").toString, "--plan", planFile.toString, "--format", "json")
+      List("migrate", "validate", workspace.toString, "--plan", planFile.toString, "--format", "json")
     )
     assert(result.isRight)
     val json = result.toOption.get.render
@@ -137,26 +147,106 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"typecheck_passed\":true"))
     assert(json.contains("\"package_graph_passed\":false"))
     assert(json.contains("\"status\":\"partial\""))
+    assert(json.contains("action::workspace::set-mixed-version-policy"))
   }
 
   test("migrate validate strict fails remaining review sites") {
-    val planFile = writePlanFile()
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
     val result = Main.dispatch(
-      List("migrate", "validate", repoRoot.resolve("examples").toString, "--plan", planFile.toString, "--format", "json", "--strict")
+      List("migrate", "validate", workspace.toString, "--plan", planFile.toString, "--format", "json", "--strict")
     )
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"status\":\"failed\""))
     assert(json.contains("review-sites-remaining"))
+    assert(json.contains("manual-actions-remaining"))
   }
 
-  private def writePlanFile(): Path =
+  test("migrate validate strict succeeds after manifest review fields are filled") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
+
+    val manifestResult =
+      for
+        manifest <- WorkspaceManifest.loadForTarget(workspace)
+        written <- WorkspaceManifest.write(
+          manifest.copy(
+            migrationPolicy = Some("strict"),
+            mixedVersionPolicy = Some("forbid")
+          )
+        )
+      yield written
+
+    assert(manifestResult.isRight)
+
+    val result = Main.dispatch(
+      List("migrate", "validate", workspace.toString, "--plan", planFile.toString, "--format", "json", "--strict")
+    )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"status\":\"validated\""))
+    assert(json.contains("\"package_graph_passed\":true"))
+    assert(json.contains("\"review_sites_remaining\":[]"))
+    assert(json.contains("\"skipped_actions\":[]"))
+  }
+
+  test("inspect workspace exposes manifest state") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
+
+    val result = Main.dispatch(List("inspect", "workspace", workspace.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"stage\":\"workspace\""))
+    assert(json.contains(s""""manifest_path":"${workspace.resolve(WorkspaceManifest.FileName)}""""))
+    assert(json.contains(s""""toolchain_version":"$currentVersion""""))
+  }
+
+  test("migrate explain with target shows pending manifest resolution") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
+
+    val result = Main.dispatch(
+      List(
+        "migrate",
+        "explain",
+        "workspace::migration-policy",
+        "--from",
+        previousVersion,
+        "--to",
+        currentVersion,
+        "--format",
+        "json",
+        "--target",
+        workspace.toString
+      )
+    )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"field\":\"migration_policy\""))
+    assert(json.contains("\"status\":\"pending\""))
+    assert(json.contains(s""""manifest_path":"${workspace.resolve(WorkspaceManifest.FileName)}""""))
+  }
+
+  private def writePlanFile(target: Path): Path =
     val planResult =
       Main.dispatch(
-        List("migrate", "plan", repoRoot.resolve("examples").toString, "--from", previousVersion, "--to", currentVersion, "--format", "json")
+        List("migrate", "plan", target.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json")
       )
     assert(planResult.isRight)
     val path = Files.createTempFile("veriqen-plan-", ".json")
     Files.writeString(path, planResult.toOption.get.render)
     path.toFile.deleteOnExit()
     path
+
+  private def createWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-workspace-")
+    workspace.toFile.deleteOnExit()
+    val source = ok("pure_identity")
+    Files.writeString(workspace.resolve(source.getFileName), Files.readString(source))
+    workspace

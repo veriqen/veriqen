@@ -14,6 +14,8 @@ object Main:
   def dispatch(args: List[String]): Either[VeriqenError, Json] =
     MigrationCli.dispatch(args).getOrElse {
       args match
+        case "inspect" :: "workspace" :: path :: "--format" :: "json" :: Nil =>
+          Inspector.inspectWorkspace(Path.of(path))
         case "check" :: file :: Nil =>
           Driver.compile(Path.of(file)).map(compilation =>
             Json.obj(
@@ -47,7 +49,7 @@ object Main:
             VeriqenError(
               "cli.usage",
               ErrorCategory.Cli,
-              "Usage: veriqen check <file.veri> | veriqen run <file.veri> | veriqen inspect <file.veri> --stage <ast|core|entities|effects> --format json | veriqen compat diff --from <version> --to <version> --format json | veriqen migrate plan <path> --from <version> --to <version> --format json | veriqen migrate explain <entity-id> --from <version> --to <version> --format json | veriqen migrate apply <path> --plan <plan.json> --format json | veriqen migrate validate <path> --plan <plan.json> --format json [--strict]",
+              "Usage: veriqen check <file.veri> | veriqen run <file.veri> | veriqen inspect <file.veri> --stage <ast|core|entities|effects> --format json | veriqen inspect workspace <path> --format json | veriqen compat diff --from <version> --to <version> --format json | veriqen migrate plan <path> --from <version> --to <version> --format json | veriqen migrate explain <entity-id> --from <version> --to <version> --format json [--target <path>] | veriqen migrate apply <path> --plan <plan.json> --format json | veriqen migrate validate <path> --plan <plan.json> --format json [--strict]",
               None
             )
           )

@@ -50,12 +50,13 @@ object MigrationCli:
     for
       options <- parseOptions(
         args,
-        Set("--from", "--to", "--format", "--schema-version", "--toolchain-version")
+        Set("--from", "--to", "--format", "--schema-version", "--toolchain-version", "--target")
       )
       fromVersion <- requiredOption(options.values, "--from", "migrate explain")
       toVersion <- requiredOption(options.values, "--to", "migrate explain")
       _ <- validateCommonOptions(options)
-      explanation <- ReleaseRegistry.entityCompatibility(entityId, fromVersion, toVersion)
+      targetPath <- optionalExistingPath(options.values.get("--target"))
+      explanation <- ReleaseRegistry.entityCompatibility(entityId, fromVersion, toVersion, targetPath)
     yield explanation
 
   private def migrateApply(target: String, args: List[String]): Either[VeriqenError, Json] =
@@ -67,8 +68,9 @@ object MigrationCli:
       planPath <- requiredOption(options.values, "--plan", "migrate apply")
       _ <- validateCommonOptions(options)
       plan <- MigrationPlanFile.load(planPath)
-      _ <- MigrationPlanFile.validateTarget(plan, target)
-    yield MigrationPlanFile.applyReport(plan)
+      targetPath <- MigrationPlanFile.validateTarget(plan, target)
+      report <- MigrationPlanFile.applyReport(plan, targetPath)
+    yield report
 
   private def migrateValidate(target: String, args: List[String]): Either[VeriqenError, Json] =
     for
@@ -81,7 +83,8 @@ object MigrationCli:
       _ <- validateCommonOptions(options)
       plan <- MigrationPlanFile.load(planPath)
       targetPath <- MigrationPlanFile.validateTarget(plan, target)
-    yield MigrationPlanFile.validateReport(plan, targetPath, options.switches.contains("--strict"))
+      report <- MigrationPlanFile.validateReport(plan, targetPath, options.switches.contains("--strict"))
+    yield report
 
   private def parseOptions(
       args: List[String],
@@ -161,6 +164,11 @@ object MigrationCli:
     val path = Path.of(target).toAbsolutePath.normalize
     if Files.exists(path) then Right(path)
     else Left(migrationError("migration.path-not-found", s"Path '$target' does not exist"))
+
+  private def optionalExistingPath(target: Option[String]): Either[VeriqenError, Option[Path]] =
+    target match
+      case Some(path) => resolveExistingPath(path).map(Some(_))
+      case None => Right(None)
 
   private def migrationError(code: String, message: String): VeriqenError =
     VeriqenError(code, ErrorCategory.Migration, message, None)

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/workspace/workspace-manifest.schema.json",
+  "title": "Veriqen workspace manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "toolchain_version",
+    "migration_policy",
+    "mixed_version_policy"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "kind": {
+      "const": "workspace-manifest"
+    },
+    "toolchain_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "migration_policy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "strict",
+        "staged",
+        null
+      ]
+    },
+    "mixed_version_policy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "forbid",
+        "allow",
+        null
+      ]
+    }
+  },
+  "additionalProperties": false
+}

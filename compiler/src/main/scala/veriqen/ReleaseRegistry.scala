@@ -13,8 +13,13 @@ object ReleaseRegistry:
   def migrationPlan(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     transitionFor(fromVersion, toVersion).map(_.migrationPlanJson(targetPath, currentVersion))
 
-  def entityCompatibility(entityId: String, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
-    transitionFor(fromVersion, toVersion).flatMap(_.entityCompatibilityJson(entityId, currentVersion))
+  def entityCompatibility(
+      entityId: String,
+      fromVersion: String,
+      toVersion: String,
+      targetPath: Option[Path] = None
+  ): Either[VeriqenError, Json] =
+    transitionFor(fromVersion, toVersion).flatMap(_.entityCompatibilityJson(entityId, currentVersion, targetPath))
 
   private def transitionFor(fromVersion: String, toVersion: String): Either[VeriqenError, ReleaseTransition] =
     transitions
@@ -199,7 +204,7 @@ object ReleaseRegistry:
       description: String,
       validationTags: List[String]
   ):
-    def toJson: Json =
+    def toJson(files: List[String] = Nil): Json =
       Json.obj(
         "action_id" -> Json.str(actionId),
         "entity_id" -> Json.str(entityId),
@@ -207,7 +212,7 @@ object ReleaseRegistry:
         "layer" -> Json.str(layer.wireValue),
         "mode" -> Json.str(mode.wireValue),
         "description" -> Json.str(description),
-        "files" -> Json.arr(),
+        "files" -> Json.arr(files.map(Json.str)*),
         "depends_on" -> Json.arr(),
         "validation_tags" -> Json.arr(validationTags.map(Json.str)*)
       )
@@ -269,7 +274,11 @@ object ReleaseRegistry:
         "changes" -> Json.arr(changes.map(_.toJson)*)
       )
 
-    def entityCompatibilityJson(entityId: String, toolchainVersion: String): Either[VeriqenError, Json] =
+    def entityCompatibilityJson(
+        entityId: String,
+        toolchainVersion: String,
+        targetPath: Option[Path]
+    ): Either[VeriqenError, Json] =
       changes
         .find(_.entityId == entityId)
         .toRight(
@@ -280,7 +289,12 @@ object ReleaseRegistry:
             None
           )
         )
-        .map { change =>
+        .flatMap { change =>
+          val resolution =
+            if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)
+            else Right(Json.nul)
+
+          resolution.map { resolutionJson =>
           Json.obj(
             "schema_version" -> Json.str("1"),
             "kind" -> Json.str("entity-compatibility"),
@@ -301,8 +315,10 @@ object ReleaseRegistry:
               "required_benchmarks" -> Json.arr()
             ),
             "ambiguities" -> Json.arr(),
+            "resolution" -> resolutionJson,
             "notes" -> Json.arr(change.notes.map(Json.str)*)
           )
+          }
         }
 
     def migrationPlanJson(targetPath: Path, toolchainVersion: String): Json =
@@ -314,7 +330,7 @@ object ReleaseRegistry:
         "target_path" -> Json.str(targetPath.toString),
         "from_version" -> Json.str(fromVersion),
         "to_version" -> Json.str(toVersion),
-        "actions" -> Json.arr(actions.map(_.toJson)*),
+        "actions" -> Json.arr(actions.map(action => action.toJson(actionFiles(targetPath, action)))*),
         "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
         "validation" -> validation.toJson,
         "summary" -> Json.obj(
@@ -323,3 +339,10 @@ object ReleaseRegistry:
           "blocked_actions" -> Json.num(actions.count(_.mode == ActionMode.Blocked))
         )
       )
+
+    private def actionFiles(targetPath: Path, action: ActionTemplate): List[String] =
+      action.layer match
+        case MigrationLayer.Manifest =>
+          List(WorkspaceManifest.manifestPathForTarget(targetPath).toString)
+        case _ =>
+          Nil
