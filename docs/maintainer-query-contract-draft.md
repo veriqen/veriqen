@@ -1,0 +1,78 @@
+# Veriqen Maintainer Query Contract Draft
+
+## 1. Purpose
+
+This document defines the first machine-facing query surface for AI maintainers.
+
+The goal is not to replace source inspection.
+It is to provide structured answers to recurring maintenance questions such as:
+
+- What blocks a release right now?
+- Which maintainer-facing entity is this?
+- What guarantees does a pass provide?
+- What does a validation tag actually mean?
+- Which invariant matters here?
+- Where are the explicit unsafe boundaries?
+- What migrations and validations are implicated by a given entity?
+
+## 2. Design principles
+
+### 2.1 JSON-first
+
+All maintainer queries must support a stable JSON output mode.
+
+### 2.2 Stable identifiers
+
+Passes, invariants, release gates, and migration-relevant entities should have durable
+identifiers.
+
+### 2.3 Bounded answers
+
+Each query should answer one maintenance question directly rather than dumping large
+amounts of unrelated state.
+
+## 3. Command families
+
+### 3.1 `veriqen query release-gate`
+
+Returns a release-readiness decision for a concrete workspace and release pair.
+
+### 3.2 `veriqen query pass-contract`
+
+Returns the contract for a named compiler or migration pass.
+
+### 3.3 `veriqen query entity`
+
+Returns curated maintainer metadata for a stable entity identifier.
+
+### 3.4 `veriqen query validation`
+
+Returns the definition of a named validation obligation.
+
+### 3.5 `veriqen query invariant`
+
+Returns the definition of a named invariant.
+
+### 3.6 `veriqen query unsafe-boundary`
+
+Returns the description of a named unsafe or governance boundary.
+
+### 3.7 `veriqen query impact`
+
+Returns the maintenance impact summary for a release-pair entity.
+
+## 4. Initial schema targets
+
+- [`schemas/maintainer/release-gate.schema.json`](../schemas/maintainer/release-gate.schema.json)
+- [`schemas/maintainer/entity.schema.json`](../schemas/maintainer/entity.schema.json)
+- [`schemas/maintainer/pass-contract.schema.json`](../schemas/maintainer/pass-contract.schema.json)
+- [`schemas/maintainer/validation.schema.json`](../schemas/maintainer/validation.schema.json)
+- [`schemas/maintainer/invariant.schema.json`](../schemas/maintainer/invariant.schema.json)
+- [`schemas/maintainer/unsafe-boundary.schema.json`](../schemas/maintainer/unsafe-boundary.schema.json)
+- [`schemas/maintainer/impact-summary.schema.json`](../schemas/maintainer/impact-summary.schema.json)
+
+## 5. Open questions
+
+1. How much pass metadata should be generated automatically versus curated by hand?
+2. When should query responses include full transitive impact graphs instead of bounded summaries?
+3. When should validation obligations be executable policies rather than descriptive metadata?

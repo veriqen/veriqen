@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/validation.schema.json",
+  "title": "Veriqen validation query",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "validation_id",
+    "validation_kind",
+    "summary",
+    "checked_by",
+    "satisfied_when",
+    "typical_failure_modes"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "validation" }
+  },
+  "additionalProperties": true
+}

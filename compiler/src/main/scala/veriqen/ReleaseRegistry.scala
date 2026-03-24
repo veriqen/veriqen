@@ -22,6 +22,12 @@ object ReleaseRegistry:
       manifest <- WorkspaceManifest.loadForTarget(targetPath)
     yield transition.migrationStatusJson(targetPath, currentVersion, manifest)
 
+  def releaseGate(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
+    for
+      transition <- transitionFor(fromVersion, toVersion)
+      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+    yield transition.releaseGateJson(targetPath, currentVersion, manifest)
+
   def entityCompatibility(
       entityId: String,
       fromVersion: String,
@@ -29,6 +35,14 @@ object ReleaseRegistry:
       targetPath: Option[Path] = None
   ): Either[VeriqenError, Json] =
     transitionFor(fromVersion, toVersion).flatMap(_.entityCompatibilityJson(entityId, currentVersion, targetPath))
+
+  def impactSummary(
+      entityId: String,
+      fromVersion: String,
+      toVersion: String,
+      targetPath: Option[Path]
+  ): Either[VeriqenError, Json] =
+    transitionFor(fromVersion, toVersion).flatMap(_.impactSummaryJson(entityId, currentVersion, targetPath))
 
   private def transitionFor(fromVersion: String, toVersion: String): Either[VeriqenError, ReleaseTransition] =
     transitions
@@ -385,6 +399,132 @@ object ReleaseRegistry:
         "validation" -> validationStatusJson(manifest, pendingReview, pendingManual)
       )
 
+    def releaseGateJson(
+        targetPath: Path,
+        toolchainVersion: String,
+        manifest: WorkspaceManifest.State
+    ): Json =
+      val pendingAutomatic = actions.filter(action => action.mode == ActionMode.Automatic && !manifest.automaticActionSatisfied(action.actionId, toVersion))
+      val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
+      val pendingReview = reviewSites.filter(site => !manifest.reviewSiteSatisfied(site.siteId))
+      val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
+      val validationIds = validationRequirementIds
+      val validationDetails = MaintainerMetadata.validationsFor(validationIds)
+
+      val decision =
+        if pendingAutomatic.nonEmpty then "pending-automation"
+        else if pendingManual.nonEmpty || pendingReview.nonEmpty || !packageGraphReady then "review-required"
+        else "ready"
+
+      val blockers =
+        pendingAutomatic.map { action =>
+          Json.obj(
+            "kind" -> Json.str("automatic-action"),
+            "id" -> Json.str(action.actionId),
+            "entity_id" -> Json.str(action.entityId),
+            "reason" -> Json.str(action.description)
+          )
+        } ++ pendingManual.map { action =>
+          Json.obj(
+            "kind" -> Json.str("manual-action"),
+            "id" -> Json.str(action.actionId),
+            "entity_id" -> Json.str(action.entityId),
+            "reason" -> Json.str(action.description)
+          )
+        } ++ pendingReview.map { site =>
+          Json.obj(
+            "kind" -> Json.str("review-site"),
+            "id" -> Json.str(site.siteId),
+            "entity_id" -> Json.str(site.entityId),
+            "reason" -> Json.str(site.reason)
+          )
+        } ++ (if packageGraphReady then Nil
+              else
+                List(
+                  Json.obj(
+                    "kind" -> Json.str("validation"),
+                    "id" -> Json.str("workspace-migration-policy"),
+                    "entity_id" -> Json.str("workspace::migration-policy"),
+                    "reason" -> Json.str("Package-graph checks are not yet satisfied.")
+                  )
+                ))
+
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("release-gate"),
+        "toolchain_version" -> Json.str(toolchainVersion),
+        "target_path" -> Json.str(targetPath.toString),
+        "from_version" -> Json.str(fromVersion),
+        "to_version" -> Json.str(toVersion),
+        "decision" -> Json.str(decision),
+        "workspace" -> manifest.toInspectJson,
+        "summary" -> Json.obj(
+          "automatic_actions_pending" -> Json.num(pendingAutomatic.size),
+          "manual_actions_pending" -> Json.num(pendingManual.size),
+          "review_sites_pending" -> Json.num(pendingReview.size),
+          "package_graph_ready" -> Json.bool(packageGraphReady)
+        ),
+        "blockers" -> Json.arr(blockers*),
+        "required_validations" -> Json.arr(validationIds.map(Json.str)*),
+        "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
+      )
+
+    def impactSummaryJson(
+        entityId: String,
+        toolchainVersion: String,
+        targetPath: Option[Path]
+    ): Either[VeriqenError, Json] =
+      changes
+        .find(_.entityId == entityId)
+        .toRight(
+          VeriqenError(
+            "maintainer.unknown-impact-entity",
+            ErrorCategory.Maintainer,
+            s"No impact metadata exists for entity '$entityId' in release pair $fromVersion -> $toVersion",
+            None
+          )
+        )
+        .flatMap { change =>
+          val relatedActions = actions.filter(_.entityId == entityId)
+          val relatedReviewSites = reviewSites.filter(_.entityId == entityId)
+          val (invariants, passes) = MaintainerMetadata.impactMetadata(entityId)
+          val entityRecord = MaintainerMetadata.entityRecord(entityId)
+          val validationDetails = MaintainerMetadata.validationsFor(change.validationRequirements.sorted)
+          val unsafeBoundaries = entityRecord.toList.flatMap(record => MaintainerMetadata.unsafeBoundariesFor(record.unsafeBoundaries))
+          val resolution =
+            if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)
+            else Right(Json.nul)
+
+          resolution.map { resolutionJson =>
+            Json.obj(
+              "schema_version" -> Json.str("1"),
+              "kind" -> Json.str("impact-summary"),
+              "toolchain_version" -> Json.str(toolchainVersion),
+              "entity_id" -> Json.str(entityId),
+              "from_version" -> Json.str(fromVersion),
+              "to_version" -> Json.str(toVersion),
+              "entity" -> entityRecord.map(_.toJson).getOrElse(Json.nul),
+              "compatibility" -> Json.str(change.compatibility.wireValue),
+              "summary" -> Json.str(change.summary),
+              "affected_invariants" -> Json.arr(invariants.map(_.toJson)*),
+              "related_passes" -> Json.arr(passes.map(_.toJson)*),
+              "required_validations" -> Json.arr(change.validationRequirements.sorted.map(Json.str)*),
+              "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*),
+              "related_unsafe_boundaries" -> Json.arr(unsafeBoundaries.map(_.toJson)*),
+              "required_migrations" -> Json.obj(
+                "actions" -> Json.arr(relatedActions.map(action => Json.obj(
+                  "action_id" -> Json.str(action.actionId),
+                  "mode" -> Json.str(action.mode.wireValue),
+                  "layer" -> Json.str(action.layer.wireValue),
+                  "description" -> Json.str(action.description)
+                ))*),
+                "review_sites" -> Json.arr(relatedReviewSites.map(_.toJson)*)
+              ),
+              "resolution" -> resolutionJson
+            )
+          }
+        }
+
     private def actionFiles(targetPath: Path, action: ActionTemplate): List[String] =
       action.layer match
         case MigrationLayer.Manifest =>
@@ -446,3 +586,7 @@ object ReleaseRegistry:
         "pending_review_sites" -> Json.num(pendingReview),
         "pending_manual_actions" -> Json.num(pendingManual)
       )
+
+    private def validationRequirementIds: List[String] =
+      val base = if validation.requiresTypecheck then List("typecheck") else Nil
+      base ++ validation.requiredTests ++ validation.requiredBenchmarks ++ validation.behaviorRegressions ++ validation.packageGraphChecks

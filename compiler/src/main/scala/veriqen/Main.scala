@@ -12,7 +12,7 @@ object Main:
         println(json.render)
 
   def dispatch(args: List[String]): Either[VeriqenError, Json] =
-    MigrationCli.dispatch(args).getOrElse {
+    QueryCli.dispatch(args).orElse(MigrationCli.dispatch(args)).getOrElse {
       args match
         case "inspect" :: "workspace" :: path :: "--format" :: "json" :: Nil =>
           Inspector.inspectWorkspace(Path.of(path))
@@ -49,7 +49,7 @@ object Main:
             VeriqenError(
               "cli.usage",
               ErrorCategory.Cli,
-              "Usage: veriqen check <file.veri> | veriqen run <file.veri> | veriqen inspect <file.veri> --stage <ast|core|entities|effects> --format json | veriqen inspect workspace <path> --format json | veriqen compat diff --from <version> --to <version> --format json | veriqen migrate status <path> --from <version> --to <version> --format json | veriqen migrate plan <path> --from <version> --to <version> --format json | veriqen migrate explain <entity-id> --from <version> --to <version> --format json [--target <path>] | veriqen migrate apply <path> --plan <plan.json> --format json | veriqen migrate validate <path> --plan <plan.json> --format json [--strict]",
+              "Usage: veriqen check <file.veri> | veriqen run <file.veri> | veriqen inspect <file.veri> --stage <ast|core|entities|effects> --format json | veriqen inspect workspace <path> --format json | veriqen query release-gate <path> --from <version> --to <version> --format json | veriqen query entity <entity-id> --format json | veriqen query pass-contract <pass-id> --format json | veriqen query validation <validation-id> --format json | veriqen query invariant <invariant-id> --format json | veriqen query unsafe-boundary <boundary-id> --format json | veriqen query impact <entity-id> --from <version> --to <version> --format json [--target <path>] | veriqen compat diff --from <version> --to <version> --format json | veriqen migrate status <path> --from <version> --to <version> --format json | veriqen migrate plan <path> --from <version> --to <version> --format json | veriqen migrate explain <entity-id> --from <version> --to <version> --format json [--target <path>] | veriqen migrate apply <path> --plan <plan.json> --format json | veriqen migrate validate <path> --plan <plan.json> --format json [--strict]",
               None
             )
           )

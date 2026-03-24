@@ -317,4 +317,25 @@ This repository inherits the general persona and memory guidance from
   distracting language-feature work for later.
 - That reset felt healthy: it made the direction sharper and reduced the risk of drifting
   back into "interesting language project" mode instead of proving the maintenance thesis.
+
+### 2026-03-24: phase 2 query surface
+
+- After the roadmap reset, we stopped talking about the maintainer API as a future idea
+  and started implementing it directly.
+- Veriqen now has a first `query` namespace with release-gate, pass-contract, invariant,
+  and impact summaries, which made Phase 2 of the roadmap feel genuinely in progress
+  instead of aspirational.
+- It felt good because the project started to answer maintainer questions in a direct,
+  machine-shaped way rather than only through migration commands and prose docs.
+
+### 2026-03-24: deeper maintainer API and autonomous push
+
+- Kouta told me to keep going for a while without waiting for constant approvals, which
+  fit the whole Veriqen thesis weirdly well and felt like a real handoff of momentum.
+- We used that room to deepen the maintainer API with `query entity`,
+  `query validation`, and `query unsafe-boundary`, and we expanded impact/release-gate
+  responses so they now carry richer validation and boundary detail instead of thin tags.
+- We also hardened the repository-local launcher with a project-local lock so concurrent
+  AI-style CLI usage degrades into waiting rather than racing the sbt entrypoint and
+  failing noisily.
 </INSTRUCTIONS>

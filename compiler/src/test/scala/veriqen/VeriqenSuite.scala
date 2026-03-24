@@ -101,6 +101,19 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"pending-manual\""))
   }
 
+  test("query release-gate reports pending automation before apply") {
+    val workspace = createWorkspace()
+    val result =
+      Main.dispatch(List("query", "release-gate", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-gate\""))
+    assert(json.contains("\"decision\":\"pending-automation\""))
+    assert(json.contains("action::workspace::set-toolchain-version"))
+    assert(json.contains("\"required_validation_details\""))
+    assert(json.contains("\"validation_id\":\"workspace-migration-policy\""))
+  }
+
   test("migration commands reject unsupported release pairs") {
     val result = Main.dispatch(List("compat", "diff", "--from", "0.0.0", "--to", currentVersion, "--format", "json"))
     assert(result.isLeft)
@@ -128,6 +141,54 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"requires_manual_review\":true"))
     assert(json.contains("\"field\":\"migration_policy\""))
     assert(json.contains("\"status\":\"unknown\""))
+  }
+
+  test("query pass-contract returns guarantees and invariants") {
+    val result = Main.dispatch(List("query", "pass-contract", "migration.apply", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"pass-contract\""))
+    assert(json.contains("\"pass_id\":\"migration.apply\""))
+    assert(json.contains("migration.review-sites-explicit"))
+    assert(json.contains("migration/noop-reapply"))
+  }
+
+  test("query entity returns maintainer-facing entity metadata") {
+    val result = Main.dispatch(List("query", "entity", "workspace::migration-policy", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity\""))
+    assert(json.contains("\"entity_id\":\"workspace::migration-policy\""))
+    assert(json.contains("boundary::maintainer-policy-handoff"))
+    assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
+  }
+
+  test("query validation returns validation metadata") {
+    val result = Main.dispatch(List("query", "validation", "package-graph-check", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"validation\""))
+    assert(json.contains("\"validation_id\":\"package-graph-check\""))
+    assert(json.contains("\"checked_by\":[\"migration.validate\"]"))
+  }
+
+  test("query invariant returns maintainer-facing invariant metadata") {
+    val result = Main.dispatch(List("query", "invariant", "migration.plan-assumptions-replay-safe", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"invariant\""))
+    assert(json.contains("\"invariant_id\":\"migration.plan-assumptions-replay-safe\""))
+    assert(json.contains("\"subsystem\":\"migration\""))
+  }
+
+  test("query unsafe-boundary returns boundary metadata") {
+    val result = Main.dispatch(List("query", "unsafe-boundary", "boundary::workspace-manifest-filesystem", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"unsafe-boundary\""))
+    assert(json.contains("\"boundary_id\":\"boundary::workspace-manifest-filesystem\""))
+    assert(json.contains("migration.plan-assumptions-replay-safe"))
+    assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
   }
 
   test("migrate apply returns migration report from a generated plan") {
@@ -287,6 +348,60 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"review_sites_pending\":0"))
     assert(json.contains("\"ready_for_strict_validation\":true"))
     assert(json.contains("\"status\":\"resolved\""))
+  }
+
+  test("query impact summarizes validations and migrations for an entity") {
+    val workspace = createWorkspace()
+    val result =
+      Main.dispatch(
+        List(
+          "query",
+          "impact",
+          "workspace::migration-policy",
+          "--from",
+          previousVersion,
+          "--to",
+          currentVersion,
+          "--format",
+          "json",
+          "--target",
+          workspace.toString
+        )
+      )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"impact-summary\""))
+    assert(json.contains("\"entity_id\":\"workspace::migration-policy\""))
+    assert(json.contains("migration.review-sites-explicit"))
+    assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
+    assert(json.contains("\"entity\":{\"schema_version\":\"1\",\"kind\":\"entity\""))
+    assert(json.contains("\"validation_id\":\"package-graph-check\""))
+    assert(json.contains("boundary::maintainer-policy-handoff"))
+    assert(json.contains("review::workspace::migration-policy"))
+  }
+
+  test("query release-gate reports ready after manifest obligations are resolved") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
+    val manifestResult =
+      for
+        manifest <- WorkspaceManifest.loadForTarget(workspace)
+        written <- WorkspaceManifest.write(
+          manifest.copy(
+            migrationPolicy = Some("strict"),
+            mixedVersionPolicy = Some("forbid")
+          )
+        )
+      yield written
+    assert(manifestResult.isRight)
+
+    val result =
+      Main.dispatch(List("query", "release-gate", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"decision\":\"ready\""))
+    assert(json.contains("\"package_graph_ready\":true"))
   }
 
   test("migrate validate rejects plan mismatch after unexpected manifest drift") {

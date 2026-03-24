@@ -126,6 +126,22 @@ The API is not primarily for end-user programs. It is for maintenance intelligen
 }
 ```
 
+### 4.3 Bootstrap query surface
+
+The current bootstrap implementation exposes the first maintainer-facing query commands
+through the CLI:
+
+- `veriqen query release-gate ...`
+- `veriqen query entity ...`
+- `veriqen query pass-contract ...`
+- `veriqen query validation ...`
+- `veriqen query invariant ...`
+- `veriqen query unsafe-boundary ...`
+- `veriqen query impact ...`
+
+These are still draft-level interfaces, but they are already useful as the seed of the
+future maintainer API.
+
 ## 5. Design principles
 
 ### 5.1 Stable identities
@@ -168,6 +184,9 @@ The repository should eventually contain:
 - `/docs/failures/`
 - `/schemas/`
 - `/api/maintainer/`
+
+During bootstrap, the repository-local CLI may act as the first maintainer API surface
+until a more explicit embedded or MCP-facing interface is introduced.
 
 This structure makes the documentation system itself maintainable by both humans and AI.
 

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/pass-contract.schema.json",
+  "title": "Veriqen pass contract",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "pass_id",
+    "subsystem",
+    "summary",
+    "inputs",
+    "outputs",
+    "guarantees",
+    "invariants",
+    "required_regressions"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "pass-contract" }
+  },
+  "additionalProperties": true
+}

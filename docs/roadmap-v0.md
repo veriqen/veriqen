@@ -118,7 +118,7 @@ Exit criteria:
 
 ### Phase 2. Maintainer API v1
 
-Status: next
+Status: in progress
 
 Objective:
 
@@ -130,6 +130,7 @@ Target capabilities:
 - entity lookup,
 - invariant lookup,
 - pass contract lookup,
+- validation lookup,
 - release-gate lookup,
 - unsafe-boundary lookup,
 - and change-impact queries.
@@ -234,6 +235,21 @@ That milestone should start with three narrow deliverables:
 2. explicit invariant/pass metadata for core subsystems,
 3. a small change-impact API that returns affected entities, required validations, and
    required migrations.
+
+Bootstrap note:
+
+The first version of those three deliverables now exists through:
+
+- `query release-gate`,
+- `query entity`,
+- `query pass-contract`,
+- `query validation`,
+- `query invariant`,
+- `query unsafe-boundary`,
+- and `query impact`.
+
+The next step is to deepen these surfaces by attaching richer validation and boundary
+detail, then stabilizing them as the canonical maintainer protocol.
 
 ## 8. Sequencing constraints
 

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/unsafe-boundary.schema.json",
+  "title": "Veriqen unsafe boundary query",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "boundary_id",
+    "subsystem",
+    "boundary_kind",
+    "summary",
+    "risks",
+    "contained_by_invariants",
+    "required_validations",
+    "related_entities",
+    "related_passes"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "unsafe-boundary" }
+  },
+  "additionalProperties": true
+}

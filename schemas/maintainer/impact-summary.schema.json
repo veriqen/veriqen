@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/impact-summary.schema.json",
+  "title": "Veriqen impact summary",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "toolchain_version",
+    "entity_id",
+    "from_version",
+    "to_version",
+    "entity",
+    "compatibility",
+    "summary",
+    "affected_invariants",
+    "related_passes",
+    "required_validations",
+    "required_validation_details",
+    "related_unsafe_boundaries",
+    "required_migrations",
+    "resolution"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "impact-summary" }
+  },
+  "additionalProperties": true
+}

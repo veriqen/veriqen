@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/invariant.schema.json",
+  "title": "Veriqen invariant query",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "invariant_id",
+    "subsystem",
+    "summary",
+    "checked_by",
+    "related_passes",
+    "related_entities"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "invariant" }
+  },
+  "additionalProperties": true
+}

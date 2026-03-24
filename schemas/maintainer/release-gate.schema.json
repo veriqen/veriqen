@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/release-gate.schema.json",
+  "title": "Veriqen release gate query",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "toolchain_version",
+    "target_path",
+    "from_version",
+    "to_version",
+    "decision",
+    "workspace",
+    "summary",
+    "blockers",
+    "required_validations",
+    "required_validation_details"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "release-gate" }
+  },
+  "additionalProperties": true
+}

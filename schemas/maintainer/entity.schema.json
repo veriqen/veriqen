@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/entity.schema.json",
+  "title": "Veriqen maintainer entity query",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "entity_id",
+    "entity_kind",
+    "subsystem",
+    "summary",
+    "source_of_truth",
+    "effects",
+    "related_invariants",
+    "related_passes",
+    "unsafe_boundaries",
+    "required_validations"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "entity" }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,471 @@
+package veriqen
+
+object MaintainerMetadata:
+  final case class ValidationRecord(
+      id: String,
+      validationKind: String,
+      summary: String,
+      checkedBy: List[String],
+      satisfiedWhen: List[String],
+      typicalFailureModes: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("validation"),
+        "validation_id" -> Json.str(id),
+        "validation_kind" -> Json.str(validationKind),
+        "summary" -> Json.str(summary),
+        "checked_by" -> Json.arr(checkedBy.map(Json.str)*),
+        "satisfied_when" -> Json.arr(satisfiedWhen.map(Json.str)*),
+        "typical_failure_modes" -> Json.arr(typicalFailureModes.map(Json.str)*)
+      )
+
+  final case class InvariantRecord(
+      id: String,
+      subsystem: String,
+      summary: String,
+      checkedBy: List[String],
+      relatedPasses: List[String],
+      relatedEntities: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("invariant"),
+        "invariant_id" -> Json.str(id),
+        "subsystem" -> Json.str(subsystem),
+        "summary" -> Json.str(summary),
+        "checked_by" -> Json.arr(checkedBy.map(Json.str)*),
+        "related_passes" -> Json.arr(relatedPasses.map(Json.str)*),
+        "related_entities" -> Json.arr(relatedEntities.map(Json.str)*)
+      )
+
+  final case class EntityRecord(
+      id: String,
+      entityKind: String,
+      subsystem: String,
+      summary: String,
+      sourceOfTruth: String,
+      effects: List[String],
+      relatedInvariants: List[String],
+      relatedPasses: List[String],
+      unsafeBoundaries: List[String],
+      requiredValidations: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("entity"),
+        "entity_id" -> Json.str(id),
+        "entity_kind" -> Json.str(entityKind),
+        "subsystem" -> Json.str(subsystem),
+        "summary" -> Json.str(summary),
+        "source_of_truth" -> Json.str(sourceOfTruth),
+        "effects" -> Json.arr(effects.map(Json.str)*),
+        "related_invariants" -> Json.arr(relatedInvariants.map(Json.str)*),
+        "related_passes" -> Json.arr(relatedPasses.map(Json.str)*),
+        "unsafe_boundaries" -> Json.arr(unsafeBoundaries.map(Json.str)*),
+        "required_validations" -> Json.arr(requiredValidations.map(Json.str)*)
+      )
+
+  final case class PassContractRecord(
+      id: String,
+      subsystem: String,
+      summary: String,
+      inputs: List[String],
+      outputs: List[String],
+      guarantees: List[String],
+      invariants: List[String],
+      requiredRegressions: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("pass-contract"),
+        "pass_id" -> Json.str(id),
+        "subsystem" -> Json.str(subsystem),
+        "summary" -> Json.str(summary),
+        "inputs" -> Json.arr(inputs.map(Json.str)*),
+        "outputs" -> Json.arr(outputs.map(Json.str)*),
+        "guarantees" -> Json.arr(guarantees.map(Json.str)*),
+        "invariants" -> Json.arr(invariants.map(Json.str)*),
+        "required_regressions" -> Json.arr(requiredRegressions.map(Json.str)*)
+      )
+
+  final case class UnsafeBoundaryRecord(
+      id: String,
+      subsystem: String,
+      boundaryKind: String,
+      summary: String,
+      risks: List[String],
+      containedByInvariants: List[String],
+      requiredValidations: List[String],
+      relatedEntities: List[String],
+      relatedPasses: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("unsafe-boundary"),
+        "boundary_id" -> Json.str(id),
+        "subsystem" -> Json.str(subsystem),
+        "boundary_kind" -> Json.str(boundaryKind),
+        "summary" -> Json.str(summary),
+        "risks" -> Json.arr(risks.map(Json.str)*),
+        "contained_by_invariants" -> Json.arr(containedByInvariants.map(Json.str)*),
+        "required_validations" -> Json.arr(requiredValidations.map(Json.str)*),
+        "related_entities" -> Json.arr(relatedEntities.map(Json.str)*),
+        "related_passes" -> Json.arr(relatedPasses.map(Json.str)*)
+      )
+
+  private val validationRecords: Map[String, ValidationRecord] =
+    List(
+      ValidationRecord(
+        id = "typecheck",
+        validationKind = "automated",
+        summary = "Re-run parsing, signature collection, typechecking, and effect checking for the affected workspace.",
+        checkedBy = List(
+          "parser.parse-module",
+          "checker.collect-signatures",
+          "checker.typecheck-module",
+          "checker.effect-check"
+        ),
+        satisfiedWhen = List("all touched `.veri` modules compile without checker or effect errors"),
+        typicalFailureModes = List("type mismatch", "unknown constructor", "undeclared effect")
+      ),
+      ValidationRecord(
+        id = "manual-review",
+        validationKind = "human-policy",
+        summary = "A maintainer must choose or confirm a policy value rather than letting automation invent one.",
+        checkedBy = List("human-review"),
+        satisfiedWhen = List("all review sites and manual actions are explicitly resolved"),
+        typicalFailureModes = List("pending review site", "unapproved manual action")
+      ),
+      ValidationRecord(
+        id = "package-graph-check",
+        validationKind = "workspace-policy",
+        summary = "The workspace declares package-graph migration policy strongly enough for staged upgrades and release gating.",
+        checkedBy = List("migration.validate"),
+        satisfiedWhen = List("workspace migration policy is declared in the workspace manifest"),
+        typicalFailureModes = List("missing migration policy", "staged rollout policy still ambiguous")
+      ),
+      ValidationRecord(
+        id = "workspace-migration-policy",
+        validationKind = "workspace-check",
+        summary = "Concrete package-graph check that verifies `veriqen-workspace.json` declares a migration policy.",
+        checkedBy = List("migration.validate"),
+        satisfiedWhen = List("workspace manifest contains `migration_policy` with an allowed value"),
+        typicalFailureModes = List("missing migration policy", "invalid migration policy value")
+      )
+    ).map(record => record.id -> record).toMap
+
+  private val invariantRecords: Map[String, InvariantRecord] =
+    List(
+      InvariantRecord(
+        id = "parse.brace-structured-syntax",
+        subsystem = "parser",
+        summary = "Bootstrap Veriqen source is parsed with explicit brace-delimited structure and stable spans.",
+        checkedBy = List("parser.parse-module"),
+        relatedPasses = List("parser.parse-module"),
+        relatedEntities = Nil
+      ),
+      InvariantRecord(
+        id = "type.top-level-contracts-explicit",
+        subsystem = "checker",
+        summary = "Top-level function signatures remain explicit while local bindings can still be inferred.",
+        checkedBy = List("checker.typecheck-module"),
+        relatedPasses = List("checker.collect-signatures", "checker.typecheck-module"),
+        relatedEntities = Nil
+      ),
+      InvariantRecord(
+        id = "effect.declared-effects-visible",
+        subsystem = "checker",
+        summary = "Declared public effects remain visible and undeclared inferred effects are rejected.",
+        checkedBy = List("checker.effect-check"),
+        relatedPasses = List("checker.typecheck-module", "checker.effect-check"),
+        relatedEntities = Nil
+      ),
+      InvariantRecord(
+        id = "migration.review-sites-explicit",
+        subsystem = "migration",
+        summary = "Review-required migration obligations are never silently auto-applied.",
+        checkedBy = List("migration.plan", "migration.apply", "migration.validate"),
+        relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
+        relatedEntities = List("workspace::migration-policy", "workspace::mixed-version-policy")
+      ),
+      InvariantRecord(
+        id = "migration.plan-assumptions-replay-safe",
+        subsystem = "migration",
+        summary = "Migration plans record workspace assumptions and reject incompatible replay with a precise mismatch.",
+        checkedBy = List("migration.plan", "migration.apply", "migration.validate"),
+        relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
+        relatedEntities = List(
+          "workspace::toolchain-version-pin",
+          "workspace::migration-policy",
+          "workspace::mixed-version-policy"
+        )
+      )
+    ).map(record => record.id -> record).toMap
+
+  private val passContractRecords: Map[String, PassContractRecord] =
+    List(
+      PassContractRecord(
+        id = "parser.parse-module",
+        subsystem = "parser",
+        summary = "Parses `.veri` source into a module AST with stable source spans.",
+        inputs = List("source-text"),
+        outputs = List("module-ast"),
+        guarantees = List(
+          "brace-delimited syntax is parsed deterministically",
+          "all AST nodes retain source spans for diagnostics and inspection"
+        ),
+        invariants = List("parse.brace-structured-syntax"),
+        requiredRegressions = List("parser/brace-module", "parser/match-expr")
+      ),
+      PassContractRecord(
+        id = "checker.collect-signatures",
+        subsystem = "checker",
+        summary = "Collects top-level enum, constructor, value, and function signatures before expression checking.",
+        inputs = List("module-ast"),
+        outputs = List("signature-environment"),
+        guarantees = List(
+          "top-level duplicate names are rejected before later passes run",
+          "stable entity ids exist for top-level language constructs"
+        ),
+        invariants = List("type.top-level-contracts-explicit"),
+        requiredRegressions = List("checker/duplicate-top-level")
+      ),
+      PassContractRecord(
+        id = "checker.typecheck-module",
+        subsystem = "checker",
+        summary = "Checks expressions against HM+ADT rules and elaborates them to typed core.",
+        inputs = List("module-ast", "signature-environment"),
+        outputs = List("typed-core"),
+        guarantees = List(
+          "typed expressions are normalized after type inference",
+          "constructor and branch usage is checked against known ADT signatures"
+        ),
+        invariants = List("type.top-level-contracts-explicit"),
+        requiredRegressions = List("checker/polymorphic-def", "checker/match-branch-types")
+      ),
+      PassContractRecord(
+        id = "checker.effect-check",
+        subsystem = "checker",
+        summary = "Validates that inferred effects remain within each definition's declared effect set.",
+        inputs = List("typed-core"),
+        outputs = List("effect-checked-typed-core"),
+        guarantees = List(
+          "undeclared inferred effects are rejected",
+          "effect summaries remain available for maintainer inspection"
+        ),
+        invariants = List("effect.declared-effects-visible"),
+        requiredRegressions = List("effects/undeclared-effect", "effects/io-main")
+      ),
+      PassContractRecord(
+        id = "migration.plan",
+        subsystem = "migration",
+        summary = "Builds a replay-safe migration plan from release metadata and current workspace state.",
+        inputs = List("release-pair", "workspace-manifest"),
+        outputs = List("migration-plan"),
+        guarantees = List(
+          "workspace assumptions are embedded in the plan",
+          "review-required obligations remain explicit"
+        ),
+        invariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
+        requiredRegressions = List("migration/plan-state-capture", "migration/review-sites")
+      ),
+      PassContractRecord(
+        id = "migration.apply",
+        subsystem = "migration",
+        summary = "Applies deterministic migration actions while preserving replay safety.",
+        inputs = List("migration-plan", "workspace-manifest"),
+        outputs = List("migration-report", "updated-workspace-manifest"),
+        guarantees = List(
+          "automatic actions can be replayed safely",
+          "already satisfied plans produce a structured no-op result"
+        ),
+        invariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
+        requiredRegressions = List("migration/noop-reapply", "migration/automatic-manifest-update")
+      ),
+      PassContractRecord(
+        id = "migration.validate",
+        subsystem = "migration",
+        summary = "Validates a migration plan against current workspace state and configured strictness.",
+        inputs = List("migration-plan", "workspace-manifest", "workspace-sources"),
+        outputs = List("migration-report"),
+        guarantees = List(
+          "validation never mutates workspace state",
+          "plan drift is rejected before success is reported"
+        ),
+        invariants = List("migration.plan-assumptions-replay-safe"),
+        requiredRegressions = List("migration/strict-validation", "migration/plan-mismatch")
+      )
+    ).map(record => record.id -> record).toMap
+
+  private val entityRecords: Map[String, EntityRecord] =
+    List(
+      EntityRecord(
+        id = "workspace::toolchain-version-pin",
+        entityKind = "workspace",
+        subsystem = "migration",
+        summary = "Workspace-level toolchain pin used to keep migration and validation bound to an explicit Veriqen release.",
+        sourceOfTruth = "workspace-manifest + release-registry",
+        effects = Nil,
+        relatedInvariants = List("migration.plan-assumptions-replay-safe"),
+        relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
+        unsafeBoundaries = List("boundary::workspace-manifest-filesystem"),
+        requiredValidations = List("typecheck")
+      ),
+      EntityRecord(
+        id = "workspace::migration-policy",
+        entityKind = "workspace",
+        subsystem = "migration",
+        summary = "Workspace review policy that determines how migration-required changes are approved and gated.",
+        sourceOfTruth = "workspace-manifest + release-registry",
+        effects = Nil,
+        relatedInvariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
+        relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
+        unsafeBoundaries = List("boundary::workspace-manifest-filesystem", "boundary::maintainer-policy-handoff"),
+        requiredValidations = List("manual-review", "package-graph-check")
+      ),
+      EntityRecord(
+        id = "workspace::mixed-version-policy",
+        entityKind = "workspace",
+        subsystem = "migration",
+        summary = "Workspace policy that governs whether staged mixed-version rollouts are forbidden or explicitly allowed.",
+        sourceOfTruth = "workspace-manifest + release-registry",
+        effects = Nil,
+        relatedInvariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
+        relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
+        unsafeBoundaries = List("boundary::workspace-manifest-filesystem", "boundary::maintainer-policy-handoff"),
+        requiredValidations = List("manual-review")
+      ),
+      EntityRecord(
+        id = "builtin::printInt",
+        entityKind = "builtin",
+        subsystem = "runtime",
+        summary = "Bootstrap observable output primitive that writes an integer to the runtime output stream.",
+        sourceOfTruth = "checker builtins + interpreter runtime",
+        effects = List("Io"),
+        relatedInvariants = List("effect.declared-effects-visible"),
+        relatedPasses = List("checker.effect-check"),
+        unsafeBoundaries = List("boundary::runtime-io-output"),
+        requiredValidations = List("typecheck")
+      ),
+      EntityRecord(
+        id = "effect::Io",
+        entityKind = "effect",
+        subsystem = "checker",
+        summary = "Bootstrap named effect used to surface observable I/O in public contracts and typed-core summaries.",
+        sourceOfTruth = "surface signatures + checker + runtime",
+        effects = Nil,
+        relatedInvariants = List("effect.declared-effects-visible"),
+        relatedPasses = List("checker.effect-check"),
+        unsafeBoundaries = List("boundary::runtime-io-output"),
+        requiredValidations = List("typecheck")
+      )
+    ).map(record => record.id -> record).toMap
+
+  private val unsafeBoundaryRecords: Map[String, UnsafeBoundaryRecord] =
+    List(
+      UnsafeBoundaryRecord(
+        id = "boundary::runtime-io-output",
+        subsystem = "runtime",
+        boundaryKind = "observable-io",
+        summary = "Effectful output crosses from typed-core evaluation into observable runtime output through bootstrap builtins.",
+        risks = List(
+          "observable behavior can drift if builtins are changed without explicit effect tracking",
+          "future I/O expansion could bypass declared effects if runtime and checker metadata diverge"
+        ),
+        containedByInvariants = List("effect.declared-effects-visible"),
+        requiredValidations = List("typecheck"),
+        relatedEntities = List("builtin::printInt", "effect::Io"),
+        relatedPasses = List("checker.effect-check")
+      ),
+      UnsafeBoundaryRecord(
+        id = "boundary::workspace-manifest-filesystem",
+        subsystem = "migration",
+        boundaryKind = "filesystem",
+        summary = "Migration state persists to `veriqen-workspace.json`, so replay safety depends on explicit manifest I/O contracts.",
+        risks = List(
+          "automation can drift if manifest reads and writes are not tied to recorded workspace assumptions",
+          "policy fields can be misreported if file-system state changes outside the migration protocol"
+        ),
+        containedByInvariants = List("migration.plan-assumptions-replay-safe", "migration.review-sites-explicit"),
+        requiredValidations = List("manual-review", "package-graph-check"),
+        relatedEntities = List(
+          "workspace::toolchain-version-pin",
+          "workspace::migration-policy",
+          "workspace::mixed-version-policy"
+        ),
+        relatedPasses = List("migration.plan", "migration.apply", "migration.validate")
+      ),
+      UnsafeBoundaryRecord(
+        id = "boundary::maintainer-policy-handoff",
+        subsystem = "migration",
+        boundaryKind = "human-policy",
+        summary = "Review sites and blocked actions are explicit governance handoff points where automation must stop and surface a choice.",
+        risks = List(
+          "auto-resolving policy choices would collapse governance into uncontrolled automation",
+          "release readiness becomes misleading if review completion is inferred instead of recorded"
+        ),
+        containedByInvariants = List("migration.review-sites-explicit"),
+        requiredValidations = List("manual-review"),
+        relatedEntities = List("workspace::migration-policy", "workspace::mixed-version-policy"),
+        relatedPasses = List("migration.plan", "migration.validate")
+      )
+    ).map(record => record.id -> record).toMap
+
+  def validation(id: String): Either[VeriqenError, Json] =
+    validationRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(maintainerError("maintainer.unknown-validation", s"Unknown validation '$id'"))
+
+  def invariant(id: String): Either[VeriqenError, Json] =
+    invariantRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(maintainerError("maintainer.unknown-invariant", s"Unknown invariant '$id'"))
+
+  def entity(id: String): Either[VeriqenError, Json] =
+    entityRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(maintainerError("maintainer.unknown-entity", s"Unknown maintainer entity '$id'"))
+
+  def passContract(id: String): Either[VeriqenError, Json] =
+    passContractRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(maintainerError("maintainer.unknown-pass-contract", s"Unknown pass contract '$id'"))
+
+  def unsafeBoundary(id: String): Either[VeriqenError, Json] =
+    unsafeBoundaryRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(maintainerError("maintainer.unknown-unsafe-boundary", s"Unknown unsafe boundary '$id'"))
+
+  def entityRecord(id: String): Option[EntityRecord] =
+    entityRecords.get(id)
+
+  def passContractsFor(ids: List[String]): List[PassContractRecord] =
+    ids.flatMap(passContractRecords.get)
+
+  def validationsFor(ids: List[String]): List[ValidationRecord] =
+    ids.flatMap(validationRecords.get)
+
+  def invariantsFor(ids: List[String]): List[InvariantRecord] =
+    ids.flatMap(invariantRecords.get)
+
+  def unsafeBoundariesFor(ids: List[String]): List[UnsafeBoundaryRecord] =
+    ids.flatMap(unsafeBoundaryRecords.get)
+
+  def impactMetadata(entityId: String): (List[InvariantRecord], List[PassContractRecord]) =
+    val invariants = invariantRecords.values.filter(_.relatedEntities.contains(entityId)).toList.sortBy(_.id)
+    val passes = passContractRecords.values.filter(_.invariants.exists(id => invariants.exists(_.id == id))).toList.sortBy(_.id)
+    (invariants, passes)
+
+  private def maintainerError(code: String, message: String): VeriqenError =
+    VeriqenError(code, ErrorCategory.Maintainer, message, None)

@@ -28,6 +28,9 @@ example `.veri` programs, a JSON-first `inspect` CLI, and a `/spec` formal skele
   migration model, compatibility classes, and toolchain implications.
 - [`docs/migration-cli-contract-draft.md`](./docs/migration-cli-contract-draft.md):
   JSON-first migration command contracts, exit codes, and stable command families.
+- [`docs/maintainer-query-contract-draft.md`](./docs/maintainer-query-contract-draft.md):
+  maintainer-facing query contracts for release gates, entities, validations, invariants,
+  unsafe boundaries, and impact summaries.
 - [`docs/roadmap-v0.md`](./docs/roadmap-v0.md): phased roadmap centered on maintenance
   substrate milestones rather than syntax growth.
 - [`docs/incubation-strategy.md`](./docs/incubation-strategy.md): private-first incubation
@@ -50,6 +53,13 @@ Run commands through the repository-local launcher:
 ./veriqen run examples/io_main.veri
 ./veriqen inspect examples/option_match.veri --stage entities --format json
 ./veriqen inspect workspace examples --format json
+./veriqen query release-gate examples --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen query entity workspace::migration-policy --format json
+./veriqen query pass-contract migration.apply --format json
+./veriqen query validation package-graph-check --format json
+./veriqen query invariant migration.plan-assumptions-replay-safe --format json
+./veriqen query unsafe-boundary boundary::workspace-manifest-filesystem --format json
+./veriqen query impact workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
 ./veriqen compat diff --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen migrate status examples --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen migrate plan examples --from 0.0.9-dev --to 0.1.0-dev --format json
@@ -64,6 +74,9 @@ Standard Scala build commands:
 sbt test
 sbt "runMain veriqen.Main inspect workspace examples --format json"
 ```
+
+The repository-local launcher serializes `sbt runMain` with a project-local lock so that
+multiple AI workers can issue JSON CLI queries without racing the build tool.
 
 Bootstrap note: migration commands currently support only seeded release pairs from the
 bootstrap registry, including `0.0.9-dev -> 0.1.0-dev` and `0.1.0-dev -> 0.1.0-dev`.
