@@ -181,6 +181,11 @@ Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.
 
+`query release-gate` now also emits `validation_statuses`, including executable
+workspace-wide `typecheck` status when that validation is part of the release pair's
+required validation set. That lets the gate report distinguish unresolved review work
+from an actual `validation-failed` decision.
+
 ## Working thesis
 
 Modern languages are still mostly built around human maintenance loops: humans read the

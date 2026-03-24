@@ -917,6 +917,9 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"decision\":\"ready\""))
     assert(json.contains("\"package_graph_ready\":true"))
     assert(json.contains("\"performance_ready\":true"))
+    assert(json.contains("\"validation_statuses\""))
+    assert(json.contains("\"validation_id\":\"typecheck\""))
+    assert(json.contains("\"status\":\"passed\""))
     assert(json.contains("\"validation_id\":\"compile-latency-check\""))
     assert(json.contains("\"validation_id\":\"runtime-envelope-check\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
@@ -932,6 +935,30 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(""""required_validations":["compile-latency-check"]"""))
     assert(!json.contains("\"runtime-envelope-check\""))
     assert(json.contains(""""active_validation_ids":["compile-latency-check"]"""))
+  }
+
+  test("query release-gate reports validation-failed when required typecheck fails") {
+    val workspace = createBadTypeWorkspace()
+    val manifestResult =
+      WorkspaceManifest.write(
+        WorkspaceManifest.State(
+          workspace,
+          toolchainVersion = Some(currentVersion),
+          migrationPolicy = Some("strict"),
+          mixedVersionPolicy = Some("forbid")
+        )
+      )
+    assert(manifestResult.isRight)
+
+    val result =
+      Main.dispatch(List("query", "release-gate", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"decision\":\"validation-failed\""))
+    assert(json.contains("\"validation_id\":\"typecheck\""))
+    assert(json.contains("\"status\":\"failed\""))
+    assert(json.contains("type.unification-failed"))
+    assert(json.contains("\"id\":\"typecheck\""))
   }
 
   test("migrate validate rejects plan mismatch after unexpected manifest drift") {
@@ -1010,6 +1037,13 @@ class VeriqenSuite extends munit.FunSuite:
         |}
         |""".stripMargin
     )
+    workspace
+
+  private def createBadTypeWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-bad-type-workspace-")
+    workspace.toFile.deleteOnExit()
+    val source = err("bad_type")
+    Files.writeString(workspace.resolve(source.getFileName), Files.readString(source))
     workspace
 
   private def createImportedWorkspace(): Path =

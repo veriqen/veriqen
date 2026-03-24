@@ -651,4 +651,13 @@ This repository inherits the general persona and memory guidance from
 - In bootstrap form, the same-release pair now activates only `compile-latency-check`,
   which felt like a nice early example of release economics becoming configurable without
   hand-editing Scala logic.
+
+### 2026-03-24: executable validation statuses in release-gate
+
+- We pushed release-gate one level deeper: it no longer only lists required validations,
+  it now emits `validation_statuses` for them.
+- `typecheck` became executable at workspace scope, so release-gate can now distinguish
+  unresolved review work from a real `validation-failed` state caused by broken source.
+- That felt important because Veriqen's release readiness is starting to become an actual
+  evaluated protocol instead of a mostly declarative summary.
 </INSTRUCTIONS>

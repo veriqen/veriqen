@@ -45,7 +45,12 @@ object PerformanceBenchmark:
   private val SupportedSchemaVersion = "1"
 
   private final case class GateProfile(id: String, maxCompileRegressionPct: Int, maxRunRegressionPct: Int)
-  final case class GateResult(passed: Boolean, json: Json)
+  final case class GateResult(
+      passed: Boolean,
+      activeValidationIds: List[String],
+      failedValidationIds: List[String],
+      json: Json
+  )
 
   private final case class Workload(id: String, kind: String, path: Path)
   private final case class Measurement(
@@ -191,8 +196,10 @@ object PerformanceBenchmark:
       current <- envelopeReport()
       (baselineReport, baselineLabel) <- baseline
       comparisons <- compareReports(current, baselineReport)
-      json = gateJson(profile, current, baselineLabel, comparisons, activeValidationIds.distinct.sorted)
-    yield GateResult(failedChecksFrom(json).isEmpty, json)
+      normalizedActiveValidationIds = activeValidationIds.distinct.sorted
+      failedValidationIds = failedValidationIdsFor(profile, comparisons, normalizedActiveValidationIds)
+      json = gateJson(profile, current, baselineLabel, comparisons, normalizedActiveValidationIds, failedValidationIds)
+    yield GateResult(failedValidationIds.isEmpty, normalizedActiveValidationIds, failedValidationIds, json)
 
   private def envelopeReport(): Either[VeriqenError, Report] =
     workloads.foldLeft[Either[VeriqenError, List[Measurement]]](Right(Nil)) {
@@ -302,14 +309,13 @@ object PerformanceBenchmark:
       current: Report,
       baselineLabel: String,
       comparisons: List[WorkloadComparison],
-      activeValidationIds: List[String]
+      activeValidationIds: List[String],
+      failedValidationIds: List[String]
   ): Json =
     val maxCompileRegressionPct = maxRegressionPct(comparisons, "compile")
     val maxRunRegressionPct = maxRegressionPct(comparisons, "run")
-    val compileActive = activeValidationIds.contains("compile-latency-check")
-    val runtimeActive = activeValidationIds.contains("runtime-envelope-check")
     val failedChecks = List(
-      if compileActive && maxCompileRegressionPct > profile.maxCompileRegressionPct then
+      if failedValidationIds.contains("compile-latency-check") then
         Some(
           Json.obj(
             "metric" -> Json.str("compile_regression_pct"),
@@ -318,7 +324,7 @@ object PerformanceBenchmark:
           )
         )
       else None,
-      if runtimeActive && maxRunRegressionPct > profile.maxRunRegressionPct then
+      if failedValidationIds.contains("runtime-envelope-check") then
         Some(
           Json.obj(
             "metric" -> Json.str("run_regression_pct"),
@@ -350,14 +356,21 @@ object PerformanceBenchmark:
       "comparisons" -> Json.arr(comparisons.map(_.toJson)*)
     )
 
-  private def failedChecksFrom(json: Json): List[Json] =
-    json match
-      case Json.JObj(fields) =>
-        fields.toMap.get("failed_checks") match
-          case Some(Json.JArr(values)) => values
-          case _ => Nil
-      case _ =>
-        Nil
+  private def failedValidationIdsFor(
+      profile: GateProfile,
+      comparisons: List[WorkloadComparison],
+      activeValidationIds: List[String]
+  ): List[String] =
+    List(
+      if activeValidationIds.contains("compile-latency-check") &&
+          maxRegressionPct(comparisons, "compile") > profile.maxCompileRegressionPct
+      then Some("compile-latency-check")
+      else None,
+      if activeValidationIds.contains("runtime-envelope-check") &&
+          maxRegressionPct(comparisons, "run") > profile.maxRunRegressionPct
+      then Some("runtime-envelope-check")
+      else None
+    ).flatten
 
   private def maxRegressionPct(comparisons: List[WorkloadComparison], workloadKind: String): Long =
     comparisons.filter(_.workloadKind == workloadKind).map(_.regressionPct).maxOption.getOrElse(0L)

@@ -178,6 +178,22 @@ object ReleaseRegistry:
         "package_graph_checks" -> Json.arr(packageGraphChecks.map(Json.str)*)
       )
 
+  final case class ValidationStatus(
+      validationId: String,
+      validationKind: String,
+      status: String,
+      reason: String,
+      detail: Json
+  ):
+    def toJson: Json =
+      Json.obj(
+        "validation_id" -> Json.str(validationId),
+        "validation_kind" -> Json.str(validationKind),
+        "status" -> Json.str(status),
+        "reason" -> Json.str(reason),
+        "detail" -> detail
+      )
+
   final case class ReleaseTransition(
       fromVersion: String,
       toVersion: String,
@@ -348,6 +364,15 @@ object ReleaseRegistry:
           validation.requiredValidationIds.filter(PerformanceBenchmark.performanceValidationIds.contains)
         )
         validationDetails <- validationRequirementDetails
+        validationStatuses <- evaluateValidationStatuses(
+          targetPath = targetPath,
+          manifest = manifest,
+          pendingReview = reviewSites.count(site => !manifest.reviewSiteSatisfied(site.siteId)),
+          pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId)),
+          packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied),
+          performanceGate = performanceGate,
+          validationDetails = validationDetails
+        )
       yield
         val pendingAutomatic = automaticSatisfaction.filter(!_._2).map(_._1)
         val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
@@ -355,11 +380,17 @@ object ReleaseRegistry:
         val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
         val performanceReady = performanceGate.passed
         val validationIds = validation.requiredValidationIds.distinct.sorted
+        val failedValidationStatuses = validationStatuses.filter(_.status == "failed")
+        val nonPerformanceValidationFailures =
+          failedValidationStatuses.filterNot(status => PerformanceBenchmark.performanceValidationIds.contains(status.validationId))
+        val performanceValidationFailures =
+          failedValidationStatuses.filter(status => PerformanceBenchmark.performanceValidationIds.contains(status.validationId))
 
         val decision =
           if pendingAutomatic.nonEmpty then "pending-automation"
           else if pendingManual.nonEmpty || pendingReview.nonEmpty || !packageGraphReady then "review-required"
-          else if !performanceReady then "performance-regression"
+          else if nonPerformanceValidationFailures.nonEmpty then "validation-failed"
+          else if performanceValidationFailures.nonEmpty || !performanceReady then "performance-regression"
           else "ready"
 
         val blockers =
@@ -402,7 +433,9 @@ object ReleaseRegistry:
                               "entity_id" -> Json.str("toolchain::compile-latency-budget"),
                               "reason" -> Json.str("Performance gate did not pass against the saved baseline.")
                             )
-                          ))
+                          )) ++ failedValidationStatuses
+                            .filterNot(status => status.validationId == "compile-latency-check" && !performanceReady)
+                            .map(validationBlockerJson)
 
         Json.obj(
           "schema_version" -> Json.str("1"),
@@ -425,6 +458,7 @@ object ReleaseRegistry:
           "blockers" -> Json.arr(blockers*),
           "performance_gate" -> performanceGate.json,
           "required_validations" -> Json.arr(validationIds.map(Json.str)*),
+          "validation_statuses" -> Json.arr(validationStatuses.map(_.toJson)*),
           "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
         )
 
@@ -604,6 +638,131 @@ object ReleaseRegistry:
 
     private def validationRequirementDetails: Either[VeriqenError, List[MaintainerMetadata.ValidationRecord]] =
       MaintainerMetadata.validateValidationIds(validation.requiredValidationIds.distinct.sorted)
+
+    private def evaluateValidationStatuses(
+        targetPath: Path,
+        manifest: WorkspaceManifest.State,
+        pendingReview: Int,
+        pendingManual: Int,
+        packageGraphReady: Boolean,
+        performanceGate: PerformanceBenchmark.GateResult,
+        validationDetails: List[MaintainerMetadata.ValidationRecord]
+    ): Either[VeriqenError, List[ValidationStatus]] =
+      validationDetails.foldLeft[Either[VeriqenError, List[ValidationStatus]]](Right(Nil)) { (acc, record) =>
+        for
+          items <- acc
+          status <- evaluateValidationStatus(
+            targetPath,
+            manifest,
+            pendingReview,
+            pendingManual,
+            packageGraphReady,
+            performanceGate,
+            record
+          )
+        yield items :+ status
+      }
+
+    private def evaluateValidationStatus(
+        targetPath: Path,
+        manifest: WorkspaceManifest.State,
+        pendingReview: Int,
+        pendingManual: Int,
+        packageGraphReady: Boolean,
+        performanceGate: PerformanceBenchmark.GateResult,
+        record: MaintainerMetadata.ValidationRecord
+    ): Either[VeriqenError, ValidationStatus] =
+      record.id match
+        case "typecheck" =>
+          WorkspaceValidation.typecheck(targetPath).map { result =>
+            ValidationStatus(record.id, record.validationKind, result.status, result.reason, result.detail)
+          }
+        case "workspace-migration-policy" =>
+          Right(
+            ValidationStatus(
+              record.id,
+              record.validationKind,
+              if manifest.packageGraphCheckSatisfied("workspace-migration-policy") then "passed" else "pending",
+              if manifest.packageGraphCheckSatisfied("workspace-migration-policy") then
+                "Workspace migration policy is declared."
+              else "Workspace migration policy is not declared yet.",
+              Json.obj(
+                "workspace_root" -> Json.str(manifest.rootPath.toString),
+                "manifest_path" -> Json.str(manifest.manifestPath.toString)
+              )
+            )
+          )
+        case "package-graph-check" =>
+          Right(
+            ValidationStatus(
+              record.id,
+              record.validationKind,
+              if packageGraphReady then "passed" else "pending",
+              if packageGraphReady then "Package-graph policy checks are satisfied."
+              else "Package-graph policy checks are still pending workspace policy resolution.",
+              Json.obj("workspace_root" -> Json.str(manifest.rootPath.toString))
+            )
+          )
+        case "manual-review" =>
+          val pending = pendingReview > 0 || pendingManual > 0
+          Right(
+            ValidationStatus(
+              record.id,
+              record.validationKind,
+              if pending then "pending" else "passed",
+              if pending then "Manual review obligations remain unresolved." else "Manual review obligations are resolved.",
+              Json.obj(
+                "pending_review_sites" -> Json.num(pendingReview),
+                "pending_manual_actions" -> Json.num(pendingManual)
+              )
+            )
+          )
+        case validationId if PerformanceBenchmark.performanceValidationIds.contains(validationId) =>
+          Right(performanceValidationStatus(record, performanceGate))
+        case other =>
+          Right(
+            ValidationStatus(
+              other,
+              record.validationKind,
+              "pending",
+              s"Validation '$other' is declared but not yet executable in bootstrap release-gate evaluation.",
+              Json.nul
+            )
+          )
+
+    private def performanceValidationStatus(
+        record: MaintainerMetadata.ValidationRecord,
+        performanceGate: PerformanceBenchmark.GateResult
+    ): ValidationStatus =
+      val active = performanceGate.activeValidationIds.contains(record.id)
+      val failed = performanceGate.failedValidationIds.contains(record.id)
+      ValidationStatus(
+        record.id,
+        record.validationKind,
+        if !active then "skipped" else if failed then "failed" else "passed",
+        if !active then "Validation is not active for this release pair."
+        else if failed then "Performance gate reported a regression for this validation."
+        else "Performance gate passed for this validation.",
+        performanceGate.json
+      )
+
+    private def validationBlockerJson(status: ValidationStatus): Json =
+      Json.obj(
+        "kind" -> Json.str("validation"),
+        "id" -> Json.str(status.validationId),
+        "entity_id" -> Json.str(validationEntityId(status.validationId)),
+        "reason" -> Json.str(status.reason)
+      )
+
+    private def validationEntityId(validationId: String): String =
+      validationId match
+        case "typecheck" => "workspace::source-state"
+        case "compile-latency-check" => "toolchain::compile-latency-budget"
+        case "runtime-envelope-check" => "runtime::execution-envelope"
+        case "workspace-migration-policy" => "workspace::migration-policy"
+        case "package-graph-check" => "workspace::migration-policy"
+        case "manual-review" => "boundary::maintainer-policy-handoff"
+        case other => s"validation::$other"
 
     private def resolutionHint(change: SemanticChange, targetPath: Option[Path]): Either[VeriqenError, Json] =
       if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)

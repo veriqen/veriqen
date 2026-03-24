@@ -54,6 +54,9 @@ state.
 The embedded performance report also carries `active_validation_ids`, which makes it
 explicit which performance validations from the release artifact were actually enforced
 for that decision.
+The top-level release-gate response now also carries `validation_statuses`, so AI
+maintainers can see which required validations passed, failed, or remain pending without
+reconstructing that state from blockers alone.
 
 ### 3.3 `veriqen query pass-contract`
 
