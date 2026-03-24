@@ -57,6 +57,9 @@ for that decision.
 The top-level release-gate response now also carries `validation_statuses`, so AI
 maintainers can see which required validations passed, failed, or remain pending without
 reconstructing that state from blockers alone.
+The same response now also carries `test_statuses` and `benchmark_statuses` for
+artifact-declared smoke tests and benchmark runs, so the acceptance surface can include
+more than policy checks.
 
 ### 3.3 `veriqen query pass-contract`
 

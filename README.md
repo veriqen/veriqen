@@ -186,6 +186,11 @@ workspace-wide `typecheck` status when that validation is part of the release pa
 required validation set. That lets the gate report distinguish unresolved review work
 from an actual `validation-failed` decision.
 
+Bootstrap release artifacts can now also declare `required_tests` and
+`required_benchmarks`. `query release-gate` executes those and emits `test_statuses` and
+`benchmark_statuses`, while migration validation now uses the same declared checks instead
+of treating them as always pending.
+
 ## Working thesis
 
 Modern languages are still mostly built around human maintenance loops: humans read the

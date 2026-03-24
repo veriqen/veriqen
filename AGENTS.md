@@ -660,4 +660,14 @@ This repository inherits the general persona and memory guidance from
   unresolved review work from a real `validation-failed` state caused by broken source.
 - That felt important because Veriqen's release readiness is starting to become an actual
   evaluated protocol instead of a mostly declarative summary.
+
+### 2026-03-24: executable tests and benchmarks in acceptance checks
+
+- We extended the same idea beyond validations. Bootstrap release artifacts can now
+  declare `required_tests` and `required_benchmarks`.
+- `query release-gate` now emits `test_statuses` and `benchmark_statuses`, and
+  `migrate validate` uses the same declared checks instead of treating them as forever
+  pending metadata.
+- That made the acceptance surface feel more unified: release artifacts now describe not
+  just policy and migration obligations, but actual executable acceptance work.
 </INSTRUCTIONS>

@@ -131,6 +131,12 @@ Primary use:
 - release approval,
 - AI maintainer acceptance checks.
 
+Bootstrap note:
+
+- when the migration plan declares `required_tests` or `required_benchmarks`, validation
+  now executes the known bootstrap checks instead of reporting them as perpetually
+  pending.
+
 Canonical JSON output:
 
 - [`schemas/migration/migration-report.schema.json`](../schemas/migration/migration-report.schema.json)

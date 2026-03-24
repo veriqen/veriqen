@@ -14,7 +14,9 @@
     ],
     "requires_typecheck": false,
     "required_tests": [],
-    "required_benchmarks": [],
+    "required_benchmarks": [
+      "benchmark.performance-envelope"
+    ],
     "behavior_regressions": [],
     "package_graph_checks": []
   }

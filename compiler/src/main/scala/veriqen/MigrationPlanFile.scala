@@ -282,9 +282,23 @@ object MigrationPlanFile:
       strict: Boolean
   ): ValidationResult =
     val typecheckPassed =
-      if plan.validation.requiresTypecheck then compileAllVeri(targetPath).isRight else true
-    val testsPassed = plan.validation.requiredTests.isEmpty
-    val benchmarksPassed = plan.validation.requiredBenchmarks.isEmpty
+      if plan.validation.requiresTypecheck then
+        WorkspaceValidation.typecheck(targetPath) match
+          case Right(result) => result.status == "passed"
+          case Left(_) => false
+      else true
+    val testsPassed =
+      if plan.validation.requiredTests.isEmpty then true
+      else
+        ReleaseAcceptanceChecks.runTests(targetPath, plan.validation.requiredTests) match
+          case Right(statuses) => statuses.forall(_.status == "passed")
+          case Left(_) => false
+    val benchmarksPassed =
+      if plan.validation.requiredBenchmarks.isEmpty then true
+      else
+        ReleaseAcceptanceChecks.runBenchmarks(plan.validation.requiredBenchmarks) match
+          case Right(statuses) => statuses.forall(_.status == "passed")
+          case Left(_) => false
     val packageGraphPassed =
       plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && (!strict || reviewSitesRemaining.isEmpty)
 
@@ -451,21 +465,6 @@ object MigrationPlanFile:
         }
       case other =>
         Left(migrationError("migration.unknown-automatic-action", s"Unknown automatic migration action '$other'"))
-
-  private def compileAllVeri(targetPath: Path): Either[VeriqenError, Unit] =
-    val files =
-      if Files.isDirectory(targetPath) then
-        val stream = Files.walk(targetPath)
-        try stream.iterator().asScala.filter(path => Files.isRegularFile(path) && path.getFileName.toString.endsWith(".veri")).toList
-        finally stream.close()
-      else if targetPath.getFileName.toString.endsWith(".veri") then
-        List(targetPath)
-      else
-        Nil
-
-    files.foldLeft[Either[VeriqenError, Unit]](Right(())) { (acc, path) =>
-      acc.flatMap(_ => Driver.compile(path).map(_ => ()))
-    }
 
   private def actionList(root: Map[String, Json]): Either[VeriqenError, List[LoadedAction]] =
     arrayField(root, "actions").flatMap { values =>

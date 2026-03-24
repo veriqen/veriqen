@@ -18,6 +18,8 @@ object ReleaseCli:
       baselineValidation <- PerformanceBenchmark.validateReleaseBaselineResource(transition.performanceBaseline)
       profileValidation <- PerformanceBenchmark.validateGateProfile(transition.performanceProfile)
       validationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted)
+      testIds <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests)
+      benchmarkIds <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks)
     yield
       Json.obj(
         "schema_version" -> Json.str("1"),
@@ -29,6 +31,8 @@ object ReleaseCli:
         "performance_baseline" -> Json.str(transition.performanceBaseline),
         "performance_profile" -> Json.str(transition.performanceProfile),
         "required_validation_count" -> Json.num(validationRecords.length),
+        "required_test_count" -> Json.num(testIds.length),
+        "required_benchmark_count" -> Json.num(benchmarkIds.length),
         "performance_baseline_validation" -> baselineValidation,
         "performance_profile_validation" -> profileValidation,
         "change_count" -> Json.num(transition.changes.length),
@@ -48,6 +52,8 @@ object ReleaseCli:
             baselineValidation <- PerformanceBenchmark.validateReleaseBaselineResource(transition.performanceBaseline)
             profileValidation <- PerformanceBenchmark.validateGateProfile(transition.performanceProfile)
             validationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted)
+            testIds <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests)
+            benchmarkIds <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks)
           yield
             items :+ Json.obj(
               "from_version" -> Json.str(transition.fromVersion),
@@ -59,6 +65,8 @@ object ReleaseCli:
               "performance_profile_status" -> Json.str("ok"),
               "performance_profile_validation" -> profileValidation,
               "required_validation_count" -> Json.num(validationRecords.length),
+              "required_test_count" -> Json.num(testIds.length),
+              "required_benchmark_count" -> Json.num(benchmarkIds.length),
               "change_count" -> Json.num(transition.changes.length),
               "action_count" -> Json.num(transition.actions.length)
             )

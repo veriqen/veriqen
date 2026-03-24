@@ -17,6 +17,8 @@
     "summary",
     "blockers",
     "performance_gate",
+    "test_statuses",
+    "benchmark_statuses",
     "validation_statuses",
     "required_validations",
     "required_validation_details"
@@ -26,6 +28,12 @@
     "kind": { "const": "release-gate" },
     "performance_gate": {
       "$ref": "../performance/performance-gate-report.schema.json"
+    },
+    "test_statuses": {
+      "type": "array"
+    },
+    "benchmark_statuses": {
+      "type": "array"
     },
     "validation_statuses": {
       "type": "array"

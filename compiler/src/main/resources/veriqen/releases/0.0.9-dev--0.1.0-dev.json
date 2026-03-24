@@ -159,8 +159,12 @@
       "workspace-migration-policy"
     ],
     "requires_typecheck": true,
-    "required_tests": [],
-    "required_benchmarks": [],
+    "required_tests": [
+      "test.workspace-typecheck-smoke"
+    ],
+    "required_benchmarks": [
+      "benchmark.performance-envelope"
+    ],
     "behavior_regressions": [],
     "package_graph_checks": [
       "workspace-migration-policy"

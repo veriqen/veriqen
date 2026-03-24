@@ -364,6 +364,8 @@ object ReleaseRegistry:
           validation.requiredValidationIds.filter(PerformanceBenchmark.performanceValidationIds.contains)
         )
         validationDetails <- validationRequirementDetails
+        testStatuses <- ReleaseAcceptanceChecks.runTests(targetPath, validation.requiredTests)
+        benchmarkStatuses <- ReleaseAcceptanceChecks.runBenchmarks(validation.requiredBenchmarks)
         validationStatuses <- evaluateValidationStatuses(
           targetPath = targetPath,
           manifest = manifest,
@@ -385,11 +387,15 @@ object ReleaseRegistry:
           failedValidationStatuses.filterNot(status => PerformanceBenchmark.performanceValidationIds.contains(status.validationId))
         val performanceValidationFailures =
           failedValidationStatuses.filter(status => PerformanceBenchmark.performanceValidationIds.contains(status.validationId))
+        val failedTestStatuses = testStatuses.filter(_.status == "failed")
+        val failedBenchmarkStatuses = benchmarkStatuses.filter(_.status == "failed")
 
         val decision =
           if pendingAutomatic.nonEmpty then "pending-automation"
           else if pendingManual.nonEmpty || pendingReview.nonEmpty || !packageGraphReady then "review-required"
           else if nonPerformanceValidationFailures.nonEmpty then "validation-failed"
+          else if failedTestStatuses.nonEmpty then "test-failed"
+          else if failedBenchmarkStatuses.nonEmpty then "benchmark-failed"
           else if performanceValidationFailures.nonEmpty || !performanceReady then "performance-regression"
           else "ready"
 
@@ -433,7 +439,9 @@ object ReleaseRegistry:
                               "entity_id" -> Json.str("toolchain::compile-latency-budget"),
                               "reason" -> Json.str("Performance gate did not pass against the saved baseline.")
                             )
-                          )) ++ failedValidationStatuses
+                          )) ++ failedTestStatuses.map(testBlockerJson)
+                            ++ failedBenchmarkStatuses.map(benchmarkBlockerJson)
+                            ++ failedValidationStatuses
                             .filterNot(status => status.validationId == "compile-latency-check" && !performanceReady)
                             .map(validationBlockerJson)
 
@@ -458,6 +466,8 @@ object ReleaseRegistry:
           "blockers" -> Json.arr(blockers*),
           "performance_gate" -> performanceGate.json,
           "required_validations" -> Json.arr(validationIds.map(Json.str)*),
+          "test_statuses" -> Json.arr(testStatuses.map(_.toJson)*),
+          "benchmark_statuses" -> Json.arr(benchmarkStatuses.map(_.toJson)*),
           "validation_statuses" -> Json.arr(validationStatuses.map(_.toJson)*),
           "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
         )
@@ -751,6 +761,22 @@ object ReleaseRegistry:
         "kind" -> Json.str("validation"),
         "id" -> Json.str(status.validationId),
         "entity_id" -> Json.str(validationEntityId(status.validationId)),
+        "reason" -> Json.str(status.reason)
+      )
+
+    private def testBlockerJson(status: ReleaseAcceptanceChecks.TestStatus): Json =
+      Json.obj(
+        "kind" -> Json.str("test"),
+        "id" -> Json.str(status.testId),
+        "entity_id" -> Json.str("workspace::source-state"),
+        "reason" -> Json.str(status.reason)
+      )
+
+    private def benchmarkBlockerJson(status: ReleaseAcceptanceChecks.BenchmarkStatus): Json =
+      Json.obj(
+        "kind" -> Json.str("benchmark"),
+        "id" -> Json.str(status.benchmarkId),
+        "entity_id" -> Json.str("toolchain::compile-latency-budget"),
         "reason" -> Json.str(status.reason)
       )
 

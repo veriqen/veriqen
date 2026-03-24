@@ -218,6 +218,8 @@ class VeriqenSuite extends munit.FunSuite:
       transition.validation.requiredValidationIds,
       List("compile-latency-check", "runtime-envelope-check", "typecheck", "workspace-migration-policy")
     )
+    assertEquals(transition.validation.requiredTests, List("test.workspace-typecheck-smoke"))
+    assertEquals(transition.validation.requiredBenchmarks, List("benchmark.performance-envelope"))
     assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
   }
 
@@ -302,6 +304,8 @@ class VeriqenSuite extends munit.FunSuite:
         "\"required_validations\":[\"compile-latency-check\",\"runtime-envelope-check\",\"typecheck\",\"workspace-migration-policy\"]"
       )
     )
+    assert(json.contains(""""required_tests":["test.workspace-typecheck-smoke"]"""))
+    assert(json.contains(""""required_benchmarks":["benchmark.performance-envelope"]"""))
     assert(json.contains("action::workspace::set-toolchain-version"))
   }
 
@@ -317,6 +321,8 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains("\"kind\":\"performance-baseline-validation\""))
     assert(json.contains("\"required_validation_count\":4"))
+    assert(json.contains("\"required_test_count\":1"))
+    assert(json.contains("\"required_benchmark_count\":1"))
   }
 
   test("release validate-artifact rejects unknown required validation ids") {
@@ -333,6 +339,22 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("maintainer.unknown-validation"))
     assert(error.contains("not-a-validation"))
+  }
+
+  test("release validate-artifact rejects unknown required test ids") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files.readString(artifact).replaceFirst("\"test.workspace-typecheck-smoke\"", "\"not-a-test\"")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("maintainer.unknown-test"))
+    assert(error.contains("not-a-test"))
   }
 
   test("release validate-index reports loaded release pairs") {
@@ -917,6 +939,10 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"decision\":\"ready\""))
     assert(json.contains("\"package_graph_ready\":true"))
     assert(json.contains("\"performance_ready\":true"))
+    assert(json.contains("\"test_statuses\""))
+    assert(json.contains("\"test_id\":\"test.workspace-typecheck-smoke\""))
+    assert(json.contains("\"benchmark_statuses\""))
+    assert(json.contains("\"benchmark_id\":\"benchmark.performance-envelope\""))
     assert(json.contains("\"validation_statuses\""))
     assert(json.contains("\"validation_id\":\"typecheck\""))
     assert(json.contains("\"status\":\"passed\""))
@@ -933,6 +959,8 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"decision\":\"ready\""))
     assert(json.contains(""""required_validations":["compile-latency-check"]"""))
+    assert(json.contains("\"benchmark_statuses\""))
+    assert(json.contains("\"benchmark_id\":\"benchmark.performance-envelope\""))
     assert(!json.contains("\"runtime-envelope-check\""))
     assert(json.contains(""""active_validation_ids":["compile-latency-check"]"""))
   }
