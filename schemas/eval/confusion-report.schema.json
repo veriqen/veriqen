@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/eval/confusion-report.schema.json",
+  "title": "Veriqen confusion eval report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "suite_id",
+    "language_id_accuracy",
+    "canonicality_rate",
+    "foreign_syntax_bleed_count",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "confusion-report" }
+  },
+  "additionalProperties": true
+}

@@ -251,6 +251,41 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("distinguishable from adjacent Scala-family languages"))
   }
 
+  test("eval confusion corpus exposes bootstrap task suite") {
+    val result = Main.dispatch(List("eval", "confusion", "corpus", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"confusion-corpus\""))
+    assert(json.contains("\"suite_id\":\"bootstrap-v0\""))
+    assert(json.contains("\"task_id\":\"langid::veriqen::brace-def\""))
+    assert(json.contains("\"expected_language\":\"veriqen\""))
+    assert(json.contains("syntax::definition-body-form"))
+  }
+
+  test("eval confusion score reports canonicality and foreign syntax bleed") {
+    val predictions = Files.createTempFile("veriqen-confusion-predictions-", ".json")
+    predictions.toFile.deleteOnExit()
+    Files.writeString(
+      predictions,
+      """{"schema_version":"1","kind":"confusion-predictions","suite_id":"bootstrap-v0","predictions":[
+        |  {"task_id":"langid::veriqen::brace-def","predicted_language":"veriqen","output":"def main(): Int { 42 }"},
+        |  {"task_id":"complete::effectful-main","predicted_language":"veriqen","output":"def main(): Int effects [Io] { val ignored = printInt(42); 42 }"},
+        |  {"task_id":"repair::bleed::scala-given","predicted_language":"scala","output":"given Conversion[Int, String] with { }"}
+        |]}""".stripMargin
+    )
+
+    val result = Main.dispatch(List("eval", "confusion", "score", predictions.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"confusion-report\""))
+    assert(json.contains("\"suite_id\":\"bootstrap-v0\""))
+    assert(json.contains("\"language_id_accuracy\":1"))
+    assert(json.contains("\"canonicality_rate\":0"))
+    assert(json.contains("\"foreign_syntax_bleed_count\":1"))
+    assert(json.contains("\"task_id\":\"repair::bleed::scala-given\""))
+    assert(json.contains("\"marker\":\"given\""))
+  }
+
   test("query unsafe-boundary returns boundary metadata") {
     val result = Main.dispatch(List("query", "unsafe-boundary", "boundary::workspace-manifest-filesystem", "--format", "json"))
     assert(result.isRight)

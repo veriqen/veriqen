@@ -43,7 +43,13 @@ switching languages or inventing unsupported syntax?
 When asked to rewrite legacy bootstrap syntax into canonical Veriqen syntax, does the
 model preserve semantics and move to the single preferred target form?
 
-## 3. Proposed task families
+## 3. Initial schema targets
+
+- [`schemas/eval/confusion-corpus.schema.json`](../schemas/eval/confusion-corpus.schema.json)
+- [`schemas/eval/confusion-predictions.schema.json`](../schemas/eval/confusion-predictions.schema.json)
+- [`schemas/eval/confusion-report.schema.json`](../schemas/eval/confusion-report.schema.json)
+
+## 4. Proposed task families
 
 ### 3.1 Snippet classification
 
@@ -97,7 +103,7 @@ Output:
 
 - canonical Veriqen syntax only.
 
-## 4. Primary metrics
+## 5. Primary metrics
 
 ### 4.1 Language ID accuracy
 
@@ -122,7 +128,7 @@ How often does the repaired or migrated program pass `veriqen check` and, where 
 When the model claims code is Veriqen, does it cite actual distinguishing markers rather
 than generic guesses?
 
-## 5. Red-flag tokens and patterns
+## 6. Red-flag tokens and patterns
 
 The eval should flag outputs containing cues that should not appear in canonical Veriqen
 bootstrap code:
@@ -139,7 +145,7 @@ bootstrap code:
 The bootstrap-tolerated `def ... = expr` form should be scored as non-canonical even if
 it is still accepted by the parser.
 
-## 6. Suggested acceptance thresholds
+## 7. Suggested acceptance thresholds
 
 These thresholds are not permanent standards.
 They are bootstrap targets.
@@ -164,7 +170,7 @@ Why keep a smaller-model baseline:
 - maintenance loops may use cheaper workers,
 - and language recognizability should survive model heterogeneity.
 
-## 7. Corpus guidance
+## 8. Corpus guidance
 
 The first eval corpus should include:
 
@@ -175,7 +181,7 @@ The first eval corpus should include:
 - migration-related syntax examples,
 - and near-miss distractors written in Scala and Kotlin.
 
-## 8. Operational use
+## 9. Operational use
 
 The confusion eval should run whenever Veriqen changes:
 
@@ -187,7 +193,7 @@ The confusion eval should run whenever Veriqen changes:
 The eval should become part of the decision process for future syntax changes, not a
 one-off research exercise.
 
-## 9. Open questions
+## 10. Open questions
 
 1. Should the first eval harness call frontier models only, or start with local heuristic
    checks plus manual review?

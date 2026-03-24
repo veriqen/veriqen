@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/eval/confusion-predictions.schema.json",
+  "title": "Veriqen confusion eval predictions",
+  "type": "object",
+  "required": ["schema_version", "kind", "suite_id", "predictions"],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "confusion-predictions" }
+  },
+  "additionalProperties": true
+}

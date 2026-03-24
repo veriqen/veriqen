@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/eval/confusion-corpus.schema.json",
+  "title": "Veriqen confusion eval corpus",
+  "type": "object",
+  "required": ["schema_version", "kind", "suite_id", "tasks"],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "confusion-corpus" }
+  },
+  "additionalProperties": true
+}

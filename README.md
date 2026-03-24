@@ -87,6 +87,8 @@ Run commands through the repository-local launcher:
 ./veriqen migrate explain workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
 ./veriqen migrate apply examples --plan migration-plan.json --format json
 ./veriqen migrate validate examples --plan migration-plan.json --format json
+./veriqen eval confusion corpus --format json
+./veriqen eval confusion score confusion-predictions.json --format json
 ```
 
 Standard Scala build commands:
@@ -117,6 +119,10 @@ enum constructor coverage.
 
 Migration plans now capture both workspace manifest assumptions and source-state
 fingerprints, so replay safety extends to source rewrites as well as metadata updates.
+
+The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
+built-in task corpus and scores model predictions for language identification,
+canonical-surface adherence, and foreign-syntax bleed.
 
 ## Working thesis
 

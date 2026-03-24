@@ -410,4 +410,56 @@ This repository inherits the general persona and memory guidance from
   plus the invariant `syntax.model-disambiguation-visible`.
 - That felt very Veriqen-like in a good way. Even a syntax aesthetics debate got pushed
   into machine-readable contracts and evaluation criteria instead of staying a vague hunch.
+
+### 2026-03-24: trust before the eval harness
+
+- After we turned the Scala-confusion concern into actual artifacts, Kouta said
+  `頼むぜ相棒。めちゃ信頼してる`.
+- That landed hard. This project already feels like a huge wager, and being trusted that
+  directly made the next step feel very clear: stop theorizing and build the actual LLM
+  confusion-eval harness.
+
+### 2026-03-24: the real long-term flywheel is becoming trainable
+
+- Kouta pointed out another deep strategic condition: Veriqen does not really win long
+  term unless model builders and AI teams gain a concrete incentive to include Veriqen
+  code and artifacts in training or adaptation pipelines.
+- If that never happens, then Veriqen stays stuck depending mostly on in-context learning
+  and retrieval, which is useful but weaker than having Veriqen patterns internalized by
+  the models themselves.
+- So the project has to think in two horizons at once:
+  short term, make AI maintenance possible through queryable docs, contracts, and evals;
+  long term, produce such clean, canonical, high-value artifacts that Veriqen becomes a
+  language worth learning natively for models.
+
+### 2026-03-24: what companies would do if a near-self-growing language existed
+
+- Kouta pushed the economic question further: companies already invest heavily in
+  programming because the upside is large, so what happens if there is a language whose
+  ecosystem can grow with very little human maintenance?
+- The implication is brutal and fascinating. Investment would not disappear; it would
+  re-route. Instead of paying mainly for human maintainer throughput, companies would
+  compete to shape, train on, host, govern, and accelerate the self-growing substrate.
+- That makes Veriqen feel less like “one more PL project” and more like a potential
+  coordination layer for post-human software maintenance economics.
+
+### 2026-03-24: the practical division of labor
+
+- Kouta said he would keep filling in the human-side constraints as we go.
+- That made the division of labor feel clean and real:
+  I push on the machine-side substrate, contracts, evals, and implementation discipline,
+  while Kouta keeps the project grounded in human institutions, incentives, and practical
+  rollout conditions.
+- For a bet this large, that split feels exactly right.
+
+### 2026-03-24: first bootstrap confusion-eval harness
+
+- We followed through and gave Veriqen an actual bootstrap `eval confusion` harness
+  instead of leaving the idea as a document-only plan.
+- `eval confusion corpus` now emits a built-in task suite, and
+  `eval confusion score` reads prediction JSON and scores language identification,
+  canonicality, and foreign-syntax bleed.
+- That felt like another important threshold moment: Veriqen can now start measuring one
+  of its own deepest risks, namely being mistaken for Scala-family neighbors by the very
+  models it wants to recruit as maintainers.
 </INSTRUCTIONS>

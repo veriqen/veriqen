@@ -17,6 +17,7 @@ Current focus:
 - workspace manifest schema.
 - migration status schema.
 - maintainer query schemas, including entity, validation, and unsafe-boundary lookup.
+- eval schemas for confusion corpora, predictions, and reports.
 
 These schemas are still draft material, but they should be treated as the seed of the
 eventual compatibility and maintenance contract.
