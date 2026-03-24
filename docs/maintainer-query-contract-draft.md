@@ -17,6 +17,8 @@ It is to provide structured answers to recurring maintenance questions such as:
 - What migrations and validations are implicated by a given entity?
 - Which syntax forms are canonical, and which markers keep Veriqen distinct from nearby
   languages?
+- Which behavior regression ids are part of the acceptance surface, and what golden
+  outputs do they protect?
 
 ## 2. Design principles
 
@@ -60,6 +62,9 @@ reconstructing that state from blockers alone.
 The same response now also carries `test_statuses` and `benchmark_statuses` for
 artifact-declared smoke tests and benchmark runs, so the acceptance surface can include
 more than policy checks.
+The same response now also carries `behavior_regression_statuses`, so release readiness
+can include stable golden-output behavior checks instead of only compile/performance
+signals.
 
 ### 3.3 `veriqen query pass-contract`
 
@@ -77,11 +82,16 @@ Returns the definition of a named validation obligation.
 
 Returns the definition of a named invariant.
 
-### 3.7 `veriqen query unsafe-boundary`
+### 3.7 `veriqen query behavior-regression`
+
+Returns the definition of a named behavior regression, including its canonical fixture
+path and expected golden output.
+
+### 3.8 `veriqen query unsafe-boundary`
 
 Returns the description of a named unsafe or governance boundary.
 
-### 3.8 `veriqen query impact`
+### 3.9 `veriqen query impact`
 
 Returns the maintenance impact summary for a release-pair entity.
 
@@ -92,6 +102,7 @@ Returns the maintenance impact summary for a release-pair entity.
 - [`schemas/maintainer/entity.schema.json`](../schemas/maintainer/entity.schema.json)
 - [`schemas/maintainer/pass-contract.schema.json`](../schemas/maintainer/pass-contract.schema.json)
 - [`schemas/maintainer/validation.schema.json`](../schemas/maintainer/validation.schema.json)
+- [`schemas/maintainer/behavior-regression.schema.json`](../schemas/maintainer/behavior-regression.schema.json)
 - [`schemas/maintainer/invariant.schema.json`](../schemas/maintainer/invariant.schema.json)
 - [`schemas/maintainer/unsafe-boundary.schema.json`](../schemas/maintainer/unsafe-boundary.schema.json)
 - [`schemas/maintainer/impact-summary.schema.json`](../schemas/maintainer/impact-summary.schema.json)

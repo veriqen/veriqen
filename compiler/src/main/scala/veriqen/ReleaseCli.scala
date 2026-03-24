@@ -20,6 +20,7 @@ object ReleaseCli:
       validationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted)
       testIds <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests)
       benchmarkIds <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks)
+      behaviorRegressionIds <- ReleaseAcceptanceChecks.validateBehaviorRegressionIds(transition.validation.behaviorRegressions)
     yield
       Json.obj(
         "schema_version" -> Json.str("1"),
@@ -33,6 +34,7 @@ object ReleaseCli:
         "required_validation_count" -> Json.num(validationRecords.length),
         "required_test_count" -> Json.num(testIds.length),
         "required_benchmark_count" -> Json.num(benchmarkIds.length),
+        "required_behavior_regression_count" -> Json.num(behaviorRegressionIds.length),
         "performance_baseline_validation" -> baselineValidation,
         "performance_profile_validation" -> profileValidation,
         "change_count" -> Json.num(transition.changes.length),
@@ -54,6 +56,7 @@ object ReleaseCli:
             validationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted)
             testIds <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests)
             benchmarkIds <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks)
+            behaviorRegressionIds <- ReleaseAcceptanceChecks.validateBehaviorRegressionIds(transition.validation.behaviorRegressions)
           yield
             items :+ Json.obj(
               "from_version" -> Json.str(transition.fromVersion),
@@ -67,6 +70,7 @@ object ReleaseCli:
               "required_validation_count" -> Json.num(validationRecords.length),
               "required_test_count" -> Json.num(testIds.length),
               "required_benchmark_count" -> Json.num(benchmarkIds.length),
+              "required_behavior_regression_count" -> Json.num(behaviorRegressionIds.length),
               "change_count" -> Json.num(transition.changes.length),
               "action_count" -> Json.num(transition.actions.length)
             )

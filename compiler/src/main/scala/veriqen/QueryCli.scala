@@ -17,6 +17,8 @@ object QueryCli:
         Some(passContract(passId, rest))
       case "query" :: "validation" :: validationId :: rest =>
         Some(validation(validationId, rest))
+      case "query" :: "behavior-regression" :: behaviorRegressionId :: rest =>
+        Some(behaviorRegression(behaviorRegressionId, rest))
       case "query" :: "invariant" :: invariantId :: rest =>
         Some(invariant(invariantId, rest))
       case "query" :: "unsafe-boundary" :: boundaryId :: rest =>
@@ -64,6 +66,13 @@ object QueryCli:
       options <- parseOptions(args, Set("--format", "--schema-version"))
       _ <- validateCommonOptions(options)
       record <- MaintainerMetadata.validation(validationId)
+    yield record
+
+  private def behaviorRegression(behaviorRegressionId: String, args: List[String]): Either[VeriqenError, Json] =
+    for
+      options <- parseOptions(args, Set("--format", "--schema-version"))
+      _ <- validateCommonOptions(options)
+      record <- ReleaseAcceptanceChecks.behaviorRegression(behaviorRegressionId)
     yield record
 
   private def invariant(invariantId: String, args: List[String]): Either[VeriqenError, Json] =

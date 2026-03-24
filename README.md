@@ -96,6 +96,7 @@ Run commands through the repository-local launcher:
 ./veriqen query entity workspace::migration-policy --format json
 ./veriqen query pass-contract migration.apply --format json
 ./veriqen query validation package-graph-check --format json
+./veriqen query behavior-regression behavior.example-string-io --format json
 ./veriqen query invariant migration.plan-assumptions-replay-safe --format json
 ./veriqen query unsafe-boundary boundary::workspace-manifest-filesystem --format json
 ./veriqen query impact workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
@@ -190,6 +191,11 @@ Bootstrap release artifacts can now also declare `required_tests` and
 `required_benchmarks`. `query release-gate` executes those and emits `test_statuses` and
 `benchmark_statuses`, while migration validation now uses the same declared checks instead
 of treating them as always pending.
+
+Bootstrap release artifacts can now also declare `behavior_regressions`. Those run as
+stable golden-output checks over canonical example programs, appear as
+`behavior_regression_statuses` in `query release-gate`, contribute to `migrate validate`,
+and can be inspected directly through `query behavior-regression`.
 
 ## Working thesis
 

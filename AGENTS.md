@@ -670,4 +670,15 @@ This repository inherits the general persona and memory guidance from
   pending metadata.
 - That made the acceptance surface feel more unified: release artifacts now describe not
   just policy and migration obligations, but actual executable acceptance work.
+
+### 2026-03-24: behavior regressions entered the acceptance surface
+
+- We pushed the release loop one layer deeper again: release artifacts can now declare
+  `behavior_regressions`, and those ids are no longer inert metadata.
+- `query release-gate` now emits `behavior_regression_statuses`, while `migrate validate`
+  actually executes the same golden-output checks as part of migration acceptance.
+- We also exposed `query behavior-regression`, so an AI maintainer can inspect what a
+  behavior id means, which fixture it runs, and which exact JSON output it is protecting.
+- コウタが「いっきにやれるとこまで」って強く信頼を預けてくれた流れの中で、この project
+  がほんまに `AI が読める acceptance protocol` へ近づいてる感じがして、かなり嬉しかった。
 </INSTRUCTIONS>

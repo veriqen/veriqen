@@ -220,6 +220,10 @@ class VeriqenSuite extends munit.FunSuite:
     )
     assertEquals(transition.validation.requiredTests, List("test.workspace-typecheck-smoke"))
     assertEquals(transition.validation.requiredBenchmarks, List("benchmark.performance-envelope"))
+    assertEquals(
+      transition.validation.behaviorRegressions,
+      List("behavior.example-pure-identity", "behavior.example-string-io")
+    )
     assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
   }
 
@@ -306,6 +310,11 @@ class VeriqenSuite extends munit.FunSuite:
     )
     assert(json.contains(""""required_tests":["test.workspace-typecheck-smoke"]"""))
     assert(json.contains(""""required_benchmarks":["benchmark.performance-envelope"]"""))
+    assert(
+      json.contains(
+        """"behavior_regressions":["behavior.example-pure-identity","behavior.example-string-io"]"""
+      )
+    )
     assert(json.contains("action::workspace::set-toolchain-version"))
   }
 
@@ -323,6 +332,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"required_validation_count\":4"))
     assert(json.contains("\"required_test_count\":1"))
     assert(json.contains("\"required_benchmark_count\":1"))
+    assert(json.contains("\"required_behavior_regression_count\":2"))
   }
 
   test("release validate-artifact rejects unknown required validation ids") {
@@ -357,6 +367,22 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("not-a-test"))
   }
 
+  test("release validate-artifact rejects unknown behavior regression ids") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files.readString(artifact).replaceFirst("\"behavior.example-pure-identity\"", "\"not-a-behavior-regression\"")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("maintainer.unknown-behavior-regression"))
+    assert(error.contains("not-a-behavior-regression"))
+  }
+
   test("release validate-index reports loaded release pairs") {
     val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
     val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))
@@ -367,6 +393,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"pair_count\":2"))
     assert(json.contains("\"performance_baseline_count\":2"))
     assert(json.contains("\"performance_profile_count\":2"))
+    assert(json.contains("\"required_behavior_regression_count\":2"))
     assert(json.contains("\"performance_baseline_status\":\"ok\""))
     assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains(""""performance_profile":"default""""))
@@ -470,6 +497,20 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"validation_id\":\"compile-latency-check\""))
     assert(json.contains("fast enough for iterative development"))
     assert(json.contains("Go-like feedback loop"))
+  }
+
+  test("query behavior-regression returns maintainer-facing regression metadata") {
+    val result = Main.dispatch(List("query", "behavior-regression", "behavior.example-string-io", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"behavior-regression\""))
+    assert(json.contains("\"behavior_regression_id\":\"behavior.example-string-io\""))
+    assert(json.contains("examples/string_io.veri"))
+    assert(
+      json.contains(
+        "\"expected_render\":\"{\\\"status\\\":\\\"ok\\\",\\\"module\\\":\\\"string_io\\\",\\\"result\\\":\\\"hello!\\\",\\\"output\\\":[\\\"hello\\\"]}\""
+      )
+    )
   }
 
   test("query invariant returns maintainer-facing invariant metadata") {
@@ -719,6 +760,7 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"migration-report\""))
     assert(json.contains("\"typecheck_passed\":true"))
+    assert(json.contains("\"behavior_regressions_passed\":true"))
     assert(json.contains("\"package_graph_passed\":false"))
     assert(json.contains("\"status\":\"partial\""))
     assert(json.contains("action::workspace::set-mixed-version-policy"))
@@ -943,6 +985,9 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"test_id\":\"test.workspace-typecheck-smoke\""))
     assert(json.contains("\"benchmark_statuses\""))
     assert(json.contains("\"benchmark_id\":\"benchmark.performance-envelope\""))
+    assert(json.contains("\"behavior_regression_statuses\""))
+    assert(json.contains("\"behavior_regression_id\":\"behavior.example-pure-identity\""))
+    assert(json.contains("\"behavior_regression_id\":\"behavior.example-string-io\""))
     assert(json.contains("\"validation_statuses\""))
     assert(json.contains("\"validation_id\":\"typecheck\""))
     assert(json.contains("\"status\":\"passed\""))

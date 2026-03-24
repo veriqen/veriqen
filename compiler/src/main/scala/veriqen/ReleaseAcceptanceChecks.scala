@@ -3,6 +3,26 @@ package veriqen
 import java.nio.file.Path
 
 object ReleaseAcceptanceChecks:
+  final case class BehaviorRegressionRecord(
+      id: String,
+      suiteId: String,
+      summary: String,
+      fixturePath: Path,
+      expectedRender: String,
+      checkedBy: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("behavior-regression"),
+        "behavior_regression_id" -> Json.str(id),
+        "suite_id" -> Json.str(suiteId),
+        "summary" -> Json.str(summary),
+        "fixture_path" -> Json.str(fixturePath.toString),
+        "expected_render" -> Json.str(expectedRender),
+        "checked_by" -> Json.arr(checkedBy.map(Json.str)*)
+      )
+
   final case class TestStatus(testId: String, status: String, reason: String, detail: Json):
     def toJson: Json =
       Json.obj(
@@ -21,14 +41,56 @@ object ReleaseAcceptanceChecks:
         "detail" -> detail
       )
 
+  final case class BehaviorRegressionStatus(
+      behaviorRegressionId: String,
+      status: String,
+      reason: String,
+      detail: Json
+  ):
+    def toJson: Json =
+      Json.obj(
+        "behavior_regression_id" -> Json.str(behaviorRegressionId),
+        "status" -> Json.str(status),
+        "reason" -> Json.str(reason),
+        "detail" -> detail
+      )
+
   private val knownTestIds = Set("test.workspace-typecheck-smoke")
   private val knownBenchmarkIds = Set("benchmark.performance-envelope")
+  private val repoRoot = Path.of(sys.props("user.dir")).toAbsolutePath.normalize
+  private val behaviorRegressionRecords = List(
+    BehaviorRegressionRecord(
+      id = "behavior.example-pure-identity",
+      suiteId = "bootstrap-behavior-v0",
+      summary = "The canonical pure identity example continues to run with the stable golden result payload.",
+      fixturePath = repoRoot.resolve("examples/pure_identity.veri"),
+      expectedRender = """{"status":"ok","module":"pure_identity","result":"42","output":[]}""",
+      checkedBy = List("release-gate", "migration.validate")
+    ),
+    BehaviorRegressionRecord(
+      id = "behavior.example-string-io",
+      suiteId = "bootstrap-behavior-v0",
+      summary = "The canonical string I/O example keeps its stable runtime result and observable output.",
+      fixturePath = repoRoot.resolve("examples/string_io.veri"),
+      expectedRender = """{"status":"ok","module":"string_io","result":"hello!","output":["hello"]}""",
+      checkedBy = List("release-gate", "migration.validate")
+    )
+  ).map(regression => regression.id -> regression).toMap
+  private val knownBehaviorRegressionIds = behaviorRegressionRecords.keySet
 
   def validateTestIds(ids: List[String]): Either[VeriqenError, List[String]] =
     validateIds(ids.distinct.sorted, knownTestIds, "maintainer.unknown-test", "test")
 
   def validateBenchmarkIds(ids: List[String]): Either[VeriqenError, List[String]] =
     validateIds(ids.distinct.sorted, knownBenchmarkIds, "maintainer.unknown-benchmark", "benchmark")
+
+  def validateBehaviorRegressionIds(ids: List[String]): Either[VeriqenError, List[String]] =
+    validateIds(
+      ids.distinct.sorted,
+      knownBehaviorRegressionIds,
+      "maintainer.unknown-behavior-regression",
+      "behavior regression"
+    )
 
   def runTests(targetPath: Path, ids: List[String]): Either[VeriqenError, List[TestStatus]] =
     validateTestIds(ids).flatMap { normalizedIds =>
@@ -50,6 +112,29 @@ object ReleaseAcceptanceChecks:
       }
     }
 
+  def runBehaviorRegressions(ids: List[String]): Either[VeriqenError, List[BehaviorRegressionStatus]] =
+    validateBehaviorRegressionIds(ids).flatMap { normalizedIds =>
+      normalizedIds.foldLeft[Either[VeriqenError, List[BehaviorRegressionStatus]]](Right(Nil)) { (acc, id) =>
+        for
+          items <- acc
+          status <- runBehaviorRegression(id)
+        yield items :+ status
+      }
+    }
+
+  def behaviorRegression(id: String): Either[VeriqenError, Json] =
+    behaviorRegressionRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(
+        VeriqenError(
+          "maintainer.unknown-behavior-regression",
+          ErrorCategory.Maintainer,
+          s"Unknown behavior regression '$id'",
+          None
+        )
+      )
+
   private def runTest(targetPath: Path, id: String): Either[VeriqenError, TestStatus] =
     id match
       case "test.workspace-typecheck-smoke" =>
@@ -69,6 +154,58 @@ object ReleaseAcceptanceChecks:
             Right(BenchmarkStatus(id, "failed", error.message, error.toJson))
       case other =>
         Left(VeriqenError("maintainer.unknown-benchmark", ErrorCategory.Maintainer, s"Unknown benchmark '$other'", None))
+
+  private def runBehaviorRegression(id: String): Either[VeriqenError, BehaviorRegressionStatus] =
+    behaviorRegressionRecords.get(id) match
+      case Some(regression) =>
+        if !java.nio.file.Files.exists(regression.fixturePath) then
+          Right(
+            BehaviorRegressionStatus(
+              id,
+              "failed",
+              s"Behavior regression fixture '${regression.fixturePath}' was not found.",
+              Json.obj("file" -> Json.str(regression.fixturePath.toString))
+            )
+          )
+        else
+          Main.dispatch(List("run", regression.fixturePath.toString)) match
+            case Right(actualJson) =>
+              val actualRender = actualJson.render
+              Right(
+                BehaviorRegressionStatus(
+                  id,
+                  if actualRender == regression.expectedRender then "passed" else "failed",
+                  if actualRender == regression.expectedRender then
+                    "Behavior regression matched the canonical golden output."
+                  else "Behavior regression diverged from the canonical golden output.",
+                  Json.obj(
+                    "file" -> Json.str(regression.fixturePath.toString),
+                    "expected_render" -> Json.str(regression.expectedRender),
+                    "actual" -> actualJson
+                  )
+                )
+              )
+            case Left(error) =>
+              Right(
+                BehaviorRegressionStatus(
+                  id,
+                  "failed",
+                  s"Behavior regression execution failed: ${error.message}",
+                  Json.obj(
+                    "file" -> Json.str(regression.fixturePath.toString),
+                    "diagnostic" -> error.toJson
+                  )
+                )
+              )
+      case None =>
+        Left(
+          VeriqenError(
+            "maintainer.unknown-behavior-regression",
+            ErrorCategory.Maintainer,
+            s"Unknown behavior regression '$id'",
+            None
+          )
+        )
 
   private def validateIds(
       ids: List[String],

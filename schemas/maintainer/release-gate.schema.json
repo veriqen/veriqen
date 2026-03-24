@@ -19,6 +19,7 @@
     "performance_gate",
     "test_statuses",
     "benchmark_statuses",
+    "behavior_regression_statuses",
     "validation_statuses",
     "required_validations",
     "required_validation_details"
@@ -33,6 +34,9 @@
       "type": "array"
     },
     "benchmark_statuses": {
+      "type": "array"
+    },
+    "behavior_regression_statuses": {
       "type": "array"
     },
     "validation_statuses": {

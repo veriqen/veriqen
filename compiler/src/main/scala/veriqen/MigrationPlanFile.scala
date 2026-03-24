@@ -44,6 +44,7 @@ object MigrationPlanFile:
       typecheckPassed: Boolean,
       testsPassed: Boolean,
       benchmarksPassed: Boolean,
+      behaviorRegressionsPassed: Boolean,
       packageGraphPassed: Boolean,
       failedChecks: List[String]
   ):
@@ -52,6 +53,7 @@ object MigrationPlanFile:
         "typecheck_passed" -> Json.bool(typecheckPassed),
         "tests_passed" -> Json.bool(testsPassed),
         "benchmarks_passed" -> Json.bool(benchmarksPassed),
+        "behavior_regressions_passed" -> Json.bool(behaviorRegressionsPassed),
         "package_graph_passed" -> Json.bool(packageGraphPassed),
         "failed_checks" -> Json.arr(failedChecks.map(Json.str)*)
       )
@@ -149,7 +151,8 @@ object MigrationPlanFile:
       val reviewSitesRemaining = unresolvedReviewSites(plan, manifest)
       val skippedActions = unresolvedManualActions(plan, manifest)
       val validation = runValidation(plan, targetPath, manifest, reviewSitesRemaining, skippedActions, strict)
-      val hasExecutionFailure = !validation.typecheckPassed || !validation.testsPassed || !validation.benchmarksPassed
+      val hasExecutionFailure =
+        !validation.typecheckPassed || !validation.testsPassed || !validation.benchmarksPassed || !validation.behaviorRegressionsPassed
       val hasStrictFailure =
         strict && (!validation.packageGraphPassed || reviewSitesRemaining.nonEmpty || skippedActions.nonEmpty)
       val status =
@@ -299,6 +302,12 @@ object MigrationPlanFile:
         ReleaseAcceptanceChecks.runBenchmarks(plan.validation.requiredBenchmarks) match
           case Right(statuses) => statuses.forall(_.status == "passed")
           case Left(_) => false
+    val behaviorRegressionsPassed =
+      if plan.validation.behaviorRegressions.isEmpty then true
+      else
+        ReleaseAcceptanceChecks.runBehaviorRegressions(plan.validation.behaviorRegressions) match
+          case Right(statuses) => statuses.forall(_.status == "passed")
+          case Left(_) => false
     val packageGraphPassed =
       plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && (!strict || reviewSitesRemaining.isEmpty)
 
@@ -307,12 +316,13 @@ object MigrationPlanFile:
         if typecheckPassed then None else Some("typecheck"),
         if testsPassed then None else Some("required-tests"),
         if benchmarksPassed then None else Some("required-benchmarks"),
+        if behaviorRegressionsPassed then None else Some("behavior-regressions"),
         if packageGraphPassed then None else Some("package-graph"),
         if strict && reviewSitesRemaining.nonEmpty then Some("review-sites-remaining") else None,
         if strict && skippedActions.nonEmpty then Some("manual-actions-remaining") else None
       ).flatten
 
-    ValidationResult(typecheckPassed, testsPassed, benchmarksPassed, packageGraphPassed, failedChecks)
+    ValidationResult(typecheckPassed, testsPassed, benchmarksPassed, behaviorRegressionsPassed, packageGraphPassed, failedChecks)
 
   private def pendingValidation(
       plan: LoadedPlan,
@@ -324,11 +334,13 @@ object MigrationPlanFile:
       typecheckPassed = !plan.validation.requiresTypecheck,
       testsPassed = plan.validation.requiredTests.isEmpty,
       benchmarksPassed = plan.validation.requiredBenchmarks.isEmpty,
+      behaviorRegressionsPassed = plan.validation.behaviorRegressions.isEmpty,
       packageGraphPassed =
         plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && reviewSitesRemaining.isEmpty && skippedActions.isEmpty,
       failedChecks =
         List(
           if plan.validation.requiresTypecheck then Some("typecheck-pending") else None,
+          if plan.validation.behaviorRegressions.nonEmpty then Some("behavior-regressions-pending") else None,
           if plan.validation.packageGraphChecks.nonEmpty || reviewSitesRemaining.nonEmpty || skippedActions.nonEmpty then
             Some("package-graph-pending")
           else None

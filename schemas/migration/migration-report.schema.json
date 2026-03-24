@@ -88,6 +88,7 @@
         "typecheck_passed",
         "tests_passed",
         "benchmarks_passed",
+        "behavior_regressions_passed",
         "package_graph_passed"
       ],
       "properties": {
@@ -98,6 +99,9 @@
           "type": "boolean"
         },
         "benchmarks_passed": {
+          "type": "boolean"
+        },
+        "behavior_regressions_passed": {
           "type": "boolean"
         },
         "package_graph_passed": {
