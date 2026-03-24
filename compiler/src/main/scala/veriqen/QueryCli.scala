@@ -7,6 +7,8 @@ object QueryCli:
 
   def dispatch(args: List[String]): Option[Either[VeriqenError, Json]] =
     args match
+      case "query" :: "release-pair" :: rest =>
+        Some(releasePair(rest))
       case "query" :: "release-gate" :: targetPath :: rest =>
         Some(releaseGate(targetPath, rest))
       case "query" :: "entity" :: entityId :: rest =>
@@ -33,6 +35,15 @@ object QueryCli:
       targetPath <- resolveExistingPath(target)
       gate <- ReleaseRegistry.releaseGate(targetPath, fromVersion, toVersion)
     yield gate
+
+  private def releasePair(args: List[String]): Either[VeriqenError, Json] =
+    for
+      options <- parseOptions(args, Set("--from", "--to", "--format", "--schema-version"))
+      fromVersion <- requiredOption(options, "--from", "query release-pair")
+      toVersion <- requiredOption(options, "--to", "query release-pair")
+      _ <- validateCommonOptions(options)
+      record <- ReleaseRegistry.releasePair(fromVersion, toVersion)
+    yield record
 
   private def passContract(passId: String, args: List[String]): Either[VeriqenError, Json] =
     for

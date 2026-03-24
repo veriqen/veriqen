@@ -213,6 +213,38 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"validation_id\":\"workspace-migration-policy\""))
   }
 
+  test("query release-pair returns artifact-backed transition metadata") {
+    val result = Main.dispatch(List("query", "release-pair", "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-transition\""))
+    assert(json.contains(s""""from_version":"$previousVersion""""))
+    assert(json.contains(s""""to_version":"$currentVersion""""))
+    assert(json.contains("action::workspace::set-toolchain-version"))
+  }
+
+  test("release validate-artifact accepts a release transition file") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val result = Main.dispatch(List("release", "validate-artifact", artifact.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-artifact-validation\""))
+    assert(json.contains("\"status\":\"ok\""))
+    assert(json.contains(s""""from_version":"$previousVersion""""))
+  }
+
+  test("release validate-index reports loaded release pairs") {
+    val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
+    val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-index-validation\""))
+    assert(json.contains("\"status\":\"ok\""))
+    assert(json.contains("\"pair_count\":2"))
+    assert(json.contains(s""""from_version":"$previousVersion""""))
+    assert(json.contains(s""""from_version":"$currentVersion""""))
+  }
+
   test("migration commands reject unsupported release pairs") {
     val result = Main.dispatch(List("compat", "diff", "--from", "0.0.0", "--to", currentVersion, "--format", "json"))
     assert(result.isLeft)

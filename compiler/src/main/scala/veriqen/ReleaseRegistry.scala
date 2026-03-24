@@ -10,6 +10,9 @@ object ReleaseRegistry:
   def semanticDelta(fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     transitionFor(fromVersion, toVersion).map(_.semanticDeltaJson(currentVersion))
 
+  def releasePair(fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
+    transitionFor(fromVersion, toVersion).map(_.releaseTransitionJson(currentVersion))
+
   def migrationPlan(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     for
       transition <- transitionFor(fromVersion, toVersion)
@@ -181,6 +184,19 @@ object ReleaseRegistry:
       reviewSites: List[ReviewSiteTemplate],
       validation: ValidationTemplate
   ):
+    def releaseTransitionJson(toolchainVersion: String): Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("release-transition"),
+        "toolchain_version" -> Json.str(toolchainVersion),
+        "from_version" -> Json.str(fromVersion),
+        "to_version" -> Json.str(toVersion),
+        "changes" -> Json.arr(changes.map(_.toJson)*),
+        "actions" -> Json.arr(actions.map(_.toJson())*),
+        "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
+        "validation" -> validation.toJson
+      )
+
     def semanticDeltaJson(toolchainVersion: String): Json =
       Json.obj(
         "schema_version" -> Json.str("1"),

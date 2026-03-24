@@ -206,6 +206,8 @@ Bootstrap note:
 The seeded `0.0.9-dev -> 0.1.0-dev` release pair now loads from a machine-readable resource
 artifact instead of a hardcoded transition definition alone, and the bootstrap registry
 now reads release pairs through a resource index rather than a single embedded path.
+The maintainer/query surface can also return a concrete release-pair artifact directly,
+and the CLI can validate local artifact/index files as structured maintenance inputs.
 
 ### Phase 5. Ecosystem Substrate v1
 

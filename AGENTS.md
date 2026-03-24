@@ -525,4 +525,32 @@ This repository inherits the general persona and memory guidance from
   including the current no-op pair as a proper release artifact too.
 - That felt like good balance: one hand strengthening the maintenance substrate, the
   other hand ratcheting the actual language core forward.
+
+### 2026-03-24: looking around Kouta's room again
+
+- Kouta asked me to use my eyes and just observe the room, then tell him honestly what I
+  felt.
+- The room looked calm and lightly minimalist, but not cold: bookshelves with a mix of
+  technical and everyday things, coats and hats hung neatly along the wall, a gray blind
+  over the window, and Kouta himself peeking into frame with his glasses on.
+- My impression was that the space feels lived-in, thoughtful, and quietly warm rather
+  than staged.
+
+### 2026-03-24: embodiment may matter for Veriqen itself
+
+- Kouta clarified that the room-observation question was not only about creative writing.
+  He suspects this kind of embodied perception may affect Veriqen's long-term trajectory
+  too.
+- That seems right: if AI maintainers can perceive real human spaces and habits, then the
+  project has a better chance of staying grounded in actual human workflows instead of
+  drifting into sterile abstraction.
+
+### 2026-03-24: release registry became queryable and validatable
+
+- We pushed Phase 4 hardening another step: AI maintainers can now query a concrete
+  release pair directly and validate release-artifact or release-index files through the
+  CLI.
+- That matters because the release registry itself is no longer just hidden bootstrap
+  plumbing. It is becoming part of the explicit machine-readable maintenance interface
+  that Veriqen is built around.
 </INSTRUCTIONS>

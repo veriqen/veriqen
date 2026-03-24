@@ -14,6 +14,7 @@ Current focus:
 
 - migration subsystem schemas.
 - release transition artifact schemas.
+- release index and release-validation schemas.
 - workspace manifest schema.
 - migration status schema.
 - maintainer query schemas, including entity, validation, and unsafe-boundary lookup.

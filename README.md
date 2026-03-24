@@ -44,8 +44,8 @@ artifact rather than only as hardcoded Scala values.
 - [`docs/migration-cli-contract-draft.md`](./docs/migration-cli-contract-draft.md):
   JSON-first migration command contracts, exit codes, and stable command families.
 - [`docs/maintainer-query-contract-draft.md`](./docs/maintainer-query-contract-draft.md):
-  maintainer-facing query contracts for release gates, entities, validations, invariants,
-  unsafe boundaries, and impact summaries.
+  maintainer-facing query contracts for release pairs, release gates, entities,
+  validations, invariants, unsafe boundaries, and impact summaries.
 - [`docs/roadmap-v0.md`](./docs/roadmap-v0.md): phased roadmap centered on maintenance
   substrate milestones rather than syntax growth.
 - [`docs/syntax-distinctiveness-draft.md`](./docs/syntax-distinctiveness-draft.md):
@@ -75,6 +75,7 @@ Run commands through the repository-local launcher:
 ./veriqen run examples/string_io.veri
 ./veriqen inspect examples/option_match.veri --stage entities --format json
 ./veriqen inspect workspace examples --format json
+./veriqen query release-pair --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen query release-gate examples --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen query entity workspace::migration-policy --format json
 ./veriqen query pass-contract migration.apply --format json
@@ -91,6 +92,8 @@ Run commands through the repository-local launcher:
 ./veriqen eval confusion corpus --format json
 ./veriqen eval confusion score confusion-predictions.json --format json
 ./veriqen eval confusion gate confusion-predictions.json --profile small --format json
+./veriqen release validate-artifact compiler/src/main/resources/veriqen/releases/0.0.9-dev--0.1.0-dev.json --format json
+./veriqen release validate-index compiler/src/main/resources/veriqen/releases/index.json --format json
 ```
 
 Standard Scala build commands:
@@ -125,6 +128,8 @@ fingerprints, so replay safety extends to source rewrites as well as metadata up
 Release metadata is no longer loaded from a single seeded resource alone. The bootstrap
 registry now reads an indexed release-artifact manifest, which widens the canonical path
 for adding more release pairs without hardcoding each transition in Scala.
+The CLI can now also query a concrete release pair directly and validate local release
+artifacts / release indexes as machine-readable maintenance inputs.
 
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,

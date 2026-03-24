@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/release/release-artifact-validation.schema.json",
+  "title": "Veriqen Release Artifact Validation Report",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "kind",
+    "status",
+    "path",
+    "from_version",
+    "to_version"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "release-artifact-validation" },
+    "status": { "const": "ok" }
+  }
+}

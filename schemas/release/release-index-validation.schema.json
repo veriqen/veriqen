@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/release/release-index-validation.schema.json",
+  "title": "Veriqen Release Index Validation Report",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "kind",
+    "status",
+    "path",
+    "pair_count",
+    "pairs"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "release-index-validation" },
+    "status": { "const": "ok" }
+  }
+}

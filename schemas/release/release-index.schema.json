@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/release/release-index.schema.json",
+  "title": "Veriqen Release Index",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "kind",
+    "resources"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "release-index" },
+    "resources": {
+      "type": "array"
+    }
+  }
+}

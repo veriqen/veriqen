@@ -1,5 +1,6 @@
 package veriqen
 
+import java.nio.file.{Files, Path}
 import scala.util.Using
 
 object ReleaseArtifactLoader:
@@ -7,8 +8,22 @@ object ReleaseArtifactLoader:
     readResource(resourcePath).flatMap(parseTransition)
 
   def loadIndex(resourcePath: String): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
+    readResource(resourcePath).flatMap(source => parseIndex(source, reference => loadReference(None, reference)))
+
+  def loadFile(path: Path): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
+    readFile(path).flatMap(parseTransition)
+
+  def loadIndexFile(path: Path): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
     for
-      source <- readResource(resourcePath)
+      source <- readFile(path)
+      transitions <- parseIndex(source, reference => loadReference(Some(path), reference))
+    yield transitions
+
+  private def parseIndex(
+      source: String,
+      loadTransition: String => Either[VeriqenError, ReleaseRegistry.ReleaseTransition]
+  ): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
+    for
       json <- JsonParser.parse(source)
       root <- asObject(json, "release artifact index root")
       _ <- expectString(root, "schema_version", "1")
@@ -16,7 +31,7 @@ object ReleaseArtifactLoader:
       resources <- stringArrayField(root, "resources")
       transitions <- resources.foldLeft[Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]]](Right(Map.empty)) {
         case (Right(acc), resource) =>
-          loadResource(resource).flatMap { transition =>
+          loadTransition(resource).flatMap { transition =>
             val key = (transition.fromVersion, transition.toVersion)
             if acc.contains(key) then
               Left(
@@ -31,6 +46,21 @@ object ReleaseArtifactLoader:
           left
       }
     yield transitions
+
+  private def loadReference(indexPath: Option[Path], reference: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
+    if reference.startsWith("/") then loadResource(reference)
+    else
+      indexPath match
+        case Some(path) =>
+          val resolved = path.toAbsolutePath.normalize.getParent.resolve(reference).normalize
+          loadFile(resolved)
+        case None =>
+          Left(
+            migrationError(
+              "migration.release-artifact-invalid-reference",
+              s"Relative artifact reference '$reference' requires an index file path"
+            )
+          )
 
   private def readResource(resourcePath: String): Either[VeriqenError, String] =
     val normalized = if resourcePath.startsWith("/") then resourcePath.drop(1) else resourcePath
@@ -49,6 +79,17 @@ object ReleaseArtifactLoader:
           )
         )
       }
+
+  private def readFile(path: Path): Either[VeriqenError, String] =
+    if Files.exists(path) then
+      Right(Files.readString(path))
+    else
+      Left(
+        migrationError(
+          "migration.release-artifact-missing",
+          s"Release artifact file '$path' was not found"
+        )
+      )
 
   private def parseTransition(source: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
     for
