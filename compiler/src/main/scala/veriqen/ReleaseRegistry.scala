@@ -14,19 +14,22 @@ object ReleaseRegistry:
     for
       transition <- transitionFor(fromVersion, toVersion)
       manifest <- WorkspaceManifest.loadForTarget(targetPath)
-    yield transition.migrationPlanJson(targetPath, currentVersion, manifest)
+      plan <- transition.migrationPlanJson(targetPath, currentVersion, manifest)
+    yield plan
 
   def migrationStatus(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     for
       transition <- transitionFor(fromVersion, toVersion)
       manifest <- WorkspaceManifest.loadForTarget(targetPath)
-    yield transition.migrationStatusJson(targetPath, currentVersion, manifest)
+      status <- transition.migrationStatusJson(targetPath, currentVersion, manifest)
+    yield status
 
   def releaseGate(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     for
       transition <- transitionFor(fromVersion, toVersion)
       manifest <- WorkspaceManifest.loadForTarget(targetPath)
-    yield transition.releaseGateJson(targetPath, currentVersion, manifest)
+      gate <- transition.releaseGateJson(targetPath, currentVersion, manifest)
+    yield gate
 
   def entityCompatibility(
       entityId: String,
@@ -83,6 +86,20 @@ object ReleaseRegistry:
       toVersion = currentVersion,
       changes = List(
         SemanticChange(
+          entityId = SourceMigration.LegacyEffectKeywordEntityId,
+          entityKind = "syntax",
+          summary = "Legacy `effect [` clauses should be rewritten to canonical `effects [` clauses.",
+          compatibility = CompatibilityClass.AutoMigratable,
+          migrationAvailable = true,
+          replacementEntityIds = List(SourceMigration.CanonicalEffectKeywordEntityId),
+          preservedInvariants = List("effect clauses remain explicit in surface signatures"),
+          newObligations = Nil,
+          ruleIds = List(SourceMigration.RenameEffectKeywordRuleId),
+          validationRequirements = List("typecheck"),
+          preservationClaim = PreservationClaim.SyntacticAdaptation,
+          notes = List("Bootstrap source migration rewrites the legacy keyword before typechecking the target release.")
+        ),
+        SemanticChange(
           entityId = "workspace::toolchain-version-pin",
           entityKind = "workspace",
           summary = "Projects should pin the Veriqen toolchain version for migration-aware automation.",
@@ -126,6 +143,15 @@ object ReleaseRegistry:
         )
       ),
       actions = List(
+        ActionTemplate(
+          actionId = SourceMigration.RenameEffectKeywordActionId,
+          entityId = SourceMigration.LegacyEffectKeywordEntityId,
+          ruleId = SourceMigration.RenameEffectKeywordRuleId,
+          layer = MigrationLayer.Source,
+          mode = ActionMode.Automatic,
+          description = "Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.",
+          validationTags = List("typecheck")
+        ),
         ActionTemplate(
           actionId = "action::workspace::set-toolchain-version",
           entityId = "workspace::toolchain-version-pin",
@@ -344,130 +370,142 @@ object ReleaseRegistry:
           }
         }
 
-    def migrationPlanJson(targetPath: Path, toolchainVersion: String, manifest: WorkspaceManifest.State): Json =
-      Json.obj(
-        "schema_version" -> Json.str("1"),
-        "kind" -> Json.str("migration-plan"),
-        "toolchain_version" -> Json.str(toolchainVersion),
-        "plan_id" -> Json.str(s"plan::${targetPath.toString}::$fromVersion::$toVersion"),
-        "target_path" -> Json.str(targetPath.toString),
-        "from_version" -> Json.str(fromVersion),
-        "to_version" -> Json.str(toVersion),
-        "workspace_state" -> manifest.toInspectJson,
-        "actions" -> Json.arr(actions.map(action => action.toJson(actionFiles(targetPath, action)))*),
-        "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
-        "validation" -> validation.toJson,
-        "summary" -> Json.obj(
-          "automatic_actions" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
-          "review_required" -> Json.num(reviewSites.size),
-          "blocked_actions" -> Json.num(actions.count(_.mode == ActionMode.Blocked))
+    def migrationPlanJson(targetPath: Path, toolchainVersion: String, manifest: WorkspaceManifest.State): Either[VeriqenError, Json] =
+      collectActionJsons(targetPath).map { actionJsons =>
+        Json.obj(
+          "schema_version" -> Json.str("1"),
+          "kind" -> Json.str("migration-plan"),
+          "toolchain_version" -> Json.str(toolchainVersion),
+          "plan_id" -> Json.str(s"plan::${targetPath.toString}::$fromVersion::$toVersion"),
+          "target_path" -> Json.str(targetPath.toString),
+          "from_version" -> Json.str(fromVersion),
+          "to_version" -> Json.str(toVersion),
+          "workspace_state" -> manifest.toInspectJson,
+          "actions" -> Json.arr(actionJsons*),
+          "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
+          "validation" -> validation.toJson,
+          "summary" -> Json.obj(
+            "automatic_actions" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
+            "review_required" -> Json.num(reviewSites.size),
+            "blocked_actions" -> Json.num(actions.count(_.mode == ActionMode.Blocked))
+          )
         )
-      )
+      }
 
     def migrationStatusJson(
         targetPath: Path,
         toolchainVersion: String,
         manifest: WorkspaceManifest.State
-    ): Json =
-      val actionStatuses = actions.map(action => actionStatusJson(targetPath, action, manifest))
-      val reviewStatuses = reviewSites.map(site => reviewSiteStatusJson(targetPath, site, manifest))
-      val pendingAutomatic = actions.count(action => action.mode == ActionMode.Automatic && !manifest.automaticActionSatisfied(action.actionId, toVersion))
-      val pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
-      val pendingReview = reviewSites.count(site => !manifest.reviewSiteSatisfied(site.siteId))
-      val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
+    ): Either[VeriqenError, Json] =
+      for
+        actionStatuses <- actions.foldLeft[Either[VeriqenError, List[Json]]](Right(Nil)) { (acc, action) =>
+          for
+            items <- acc
+            status <- actionStatusJson(targetPath, action, manifest)
+          yield items :+ status
+        }
+        automaticSatisfaction <- automaticActionSatisfaction(targetPath, manifest)
+      yield
+        val reviewStatuses = reviewSites.map(site => reviewSiteStatusJson(targetPath, site, manifest))
+        val pendingAutomatic = automaticSatisfaction.count(!_._2)
+        val pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
+        val pendingReview = reviewSites.count(site => !manifest.reviewSiteSatisfied(site.siteId))
+        val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
 
-      Json.obj(
-        "schema_version" -> Json.str("1"),
-        "kind" -> Json.str("migration-status"),
-        "toolchain_version" -> Json.str(toolchainVersion),
-        "target_path" -> Json.str(targetPath.toString),
-        "from_version" -> Json.str(fromVersion),
-        "to_version" -> Json.str(toVersion),
-        "workspace" -> manifest.toInspectJson,
-        "summary" -> Json.obj(
-          "automatic_actions_total" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
-          "automatic_actions_pending" -> Json.num(pendingAutomatic),
-          "manual_actions_total" -> Json.num(actions.count(_.mode != ActionMode.Automatic)),
-          "manual_actions_pending" -> Json.num(pendingManual),
-          "review_sites_total" -> Json.num(reviewSites.size),
-          "review_sites_pending" -> Json.num(pendingReview),
-          "package_graph_ready" -> Json.bool(packageGraphReady),
-          "ready_for_strict_validation" -> Json.bool(pendingManual == 0 && pendingReview == 0 && packageGraphReady)
-        ),
-        "actions" -> Json.arr(actionStatuses*),
-        "review_sites" -> Json.arr(reviewStatuses*),
-        "validation" -> validationStatusJson(manifest, pendingReview, pendingManual)
-      )
+        Json.obj(
+          "schema_version" -> Json.str("1"),
+          "kind" -> Json.str("migration-status"),
+          "toolchain_version" -> Json.str(toolchainVersion),
+          "target_path" -> Json.str(targetPath.toString),
+          "from_version" -> Json.str(fromVersion),
+          "to_version" -> Json.str(toVersion),
+          "workspace" -> manifest.toInspectJson,
+          "summary" -> Json.obj(
+            "automatic_actions_total" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
+            "automatic_actions_pending" -> Json.num(pendingAutomatic),
+            "manual_actions_total" -> Json.num(actions.count(_.mode != ActionMode.Automatic)),
+            "manual_actions_pending" -> Json.num(pendingManual),
+            "review_sites_total" -> Json.num(reviewSites.size),
+            "review_sites_pending" -> Json.num(pendingReview),
+            "package_graph_ready" -> Json.bool(packageGraphReady),
+            "ready_for_strict_validation" -> Json.bool(pendingManual == 0 && pendingReview == 0 && packageGraphReady)
+          ),
+          "actions" -> Json.arr(actionStatuses*),
+          "review_sites" -> Json.arr(reviewStatuses*),
+          "validation" -> validationStatusJson(manifest, pendingReview, pendingManual)
+        )
 
     def releaseGateJson(
         targetPath: Path,
         toolchainVersion: String,
         manifest: WorkspaceManifest.State
-    ): Json =
-      val pendingAutomatic = actions.filter(action => action.mode == ActionMode.Automatic && !manifest.automaticActionSatisfied(action.actionId, toVersion))
-      val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
-      val pendingReview = reviewSites.filter(site => !manifest.reviewSiteSatisfied(site.siteId))
-      val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
-      val validationIds = validationRequirementIds
-      val validationDetails = MaintainerMetadata.validationsFor(validationIds)
+    ): Either[VeriqenError, Json] =
+      automaticActionSatisfaction(targetPath, manifest).map { automaticSatisfaction =>
+        val pendingAutomatic = automaticSatisfaction.filter(!_._2).map(_._1)
+        val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
+        val pendingReview = reviewSites.filter(site => !manifest.reviewSiteSatisfied(site.siteId))
+        val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
+        val validationIds = validationRequirementIds
+        val validationDetails = MaintainerMetadata.validationsFor(validationIds)
 
-      val decision =
-        if pendingAutomatic.nonEmpty then "pending-automation"
-        else if pendingManual.nonEmpty || pendingReview.nonEmpty || !packageGraphReady then "review-required"
-        else "ready"
+        val decision =
+          if pendingAutomatic.nonEmpty then "pending-automation"
+          else if pendingManual.nonEmpty || pendingReview.nonEmpty || !packageGraphReady then "review-required"
+          else "ready"
 
-      val blockers =
-        pendingAutomatic.map { action =>
-          Json.obj(
-            "kind" -> Json.str("automatic-action"),
-            "id" -> Json.str(action.actionId),
-            "entity_id" -> Json.str(action.entityId),
-            "reason" -> Json.str(action.description)
-          )
-        } ++ pendingManual.map { action =>
-          Json.obj(
-            "kind" -> Json.str("manual-action"),
-            "id" -> Json.str(action.actionId),
-            "entity_id" -> Json.str(action.entityId),
-            "reason" -> Json.str(action.description)
-          )
-        } ++ pendingReview.map { site =>
-          Json.obj(
-            "kind" -> Json.str("review-site"),
-            "id" -> Json.str(site.siteId),
-            "entity_id" -> Json.str(site.entityId),
-            "reason" -> Json.str(site.reason)
-          )
-        } ++ (if packageGraphReady then Nil
-              else
-                List(
-                  Json.obj(
-                    "kind" -> Json.str("validation"),
-                    "id" -> Json.str("workspace-migration-policy"),
-                    "entity_id" -> Json.str("workspace::migration-policy"),
-                    "reason" -> Json.str("Package-graph checks are not yet satisfied.")
-                  )
-                ))
+        val blockers =
+          pendingAutomatic.map { action =>
+            Json.obj(
+              "kind" -> Json.str("automatic-action"),
+              "id" -> Json.str(action.actionId),
+              "entity_id" -> Json.str(action.entityId),
+              "reason" -> Json.str(action.description)
+            )
+          } ++ pendingManual.map { action =>
+            Json.obj(
+              "kind" -> Json.str("manual-action"),
+              "id" -> Json.str(action.actionId),
+              "entity_id" -> Json.str(action.entityId),
+              "reason" -> Json.str(action.description)
+            )
+          } ++ pendingReview.map { site =>
+            Json.obj(
+              "kind" -> Json.str("review-site"),
+              "id" -> Json.str(site.siteId),
+              "entity_id" -> Json.str(site.entityId),
+              "reason" -> Json.str(site.reason)
+            )
+          } ++ (if packageGraphReady then Nil
+                else
+                  List(
+                    Json.obj(
+                      "kind" -> Json.str("validation"),
+                      "id" -> Json.str("workspace-migration-policy"),
+                      "entity_id" -> Json.str("workspace::migration-policy"),
+                      "reason" -> Json.str("Package-graph checks are not yet satisfied.")
+                    )
+                  ))
 
-      Json.obj(
-        "schema_version" -> Json.str("1"),
-        "kind" -> Json.str("release-gate"),
-        "toolchain_version" -> Json.str(toolchainVersion),
-        "target_path" -> Json.str(targetPath.toString),
-        "from_version" -> Json.str(fromVersion),
-        "to_version" -> Json.str(toVersion),
-        "decision" -> Json.str(decision),
-        "workspace" -> manifest.toInspectJson,
-        "summary" -> Json.obj(
-          "automatic_actions_pending" -> Json.num(pendingAutomatic.size),
-          "manual_actions_pending" -> Json.num(pendingManual.size),
-          "review_sites_pending" -> Json.num(pendingReview.size),
-          "package_graph_ready" -> Json.bool(packageGraphReady)
-        ),
-        "blockers" -> Json.arr(blockers*),
-        "required_validations" -> Json.arr(validationIds.map(Json.str)*),
-        "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
-      )
+        Json.obj(
+          "schema_version" -> Json.str("1"),
+          "kind" -> Json.str("release-gate"),
+          "toolchain_version" -> Json.str(toolchainVersion),
+          "target_path" -> Json.str(targetPath.toString),
+          "from_version" -> Json.str(fromVersion),
+          "to_version" -> Json.str(toVersion),
+          "decision" -> Json.str(decision),
+          "workspace" -> manifest.toInspectJson,
+          "summary" -> Json.obj(
+            "automatic_actions_pending" -> Json.num(pendingAutomatic.size),
+            "manual_actions_pending" -> Json.num(pendingManual.size),
+            "review_sites_pending" -> Json.num(pendingReview.size),
+            "package_graph_ready" -> Json.bool(packageGraphReady)
+          ),
+          "blockers" -> Json.arr(blockers*),
+          "required_validations" -> Json.arr(validationIds.map(Json.str)*),
+          "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
+        )
+      }
 
     def impactSummaryJson(
         entityId: String,
@@ -525,37 +563,92 @@ object ReleaseRegistry:
           }
         }
 
-    private def actionFiles(targetPath: Path, action: ActionTemplate): List[String] =
-      action.layer match
-        case MigrationLayer.Manifest =>
-          List(WorkspaceManifest.manifestPathForTarget(targetPath).toString)
+    private def collectActionJsons(targetPath: Path): Either[VeriqenError, List[Json]] =
+      actions.foldLeft[Either[VeriqenError, List[Json]]](Right(Nil)) { (acc, action) =>
+        for
+          items <- acc
+          files <- actionFiles(targetPath, action)
+        yield items :+ action.toJson(files)
+      }
+
+    private def automaticActionSatisfaction(
+        targetPath: Path,
+        manifest: WorkspaceManifest.State
+    ): Either[VeriqenError, List[(ActionTemplate, Boolean)]] =
+      actions
+        .filter(_.mode == ActionMode.Automatic)
+        .foldLeft[Either[VeriqenError, List[(ActionTemplate, Boolean)]]](Right(Nil)) { (acc, action) =>
+          for
+            items <- acc
+            satisfied <- automaticActionSatisfied(targetPath, action, manifest)
+          yield items :+ (action -> satisfied)
+        }
+
+    private def automaticActionSatisfied(
+        targetPath: Path,
+        action: ActionTemplate,
+        manifest: WorkspaceManifest.State
+    ): Either[VeriqenError, Boolean] =
+      action.actionId match
+        case "action::workspace::set-toolchain-version" =>
+          Right(manifest.automaticActionSatisfied(action.actionId, toVersion))
+        case SourceMigration.RenameEffectKeywordActionId =>
+          SourceMigration.legacyEffectKeywordFiles(targetPath).map(_.isEmpty)
+        case other =>
+          Left(
+            VeriqenError(
+              "migration.unknown-automatic-action",
+              ErrorCategory.Migration,
+              s"Unknown automatic migration action '$other'",
+              None
+            )
+          )
+
+    private def actionFiles(targetPath: Path, action: ActionTemplate): Either[VeriqenError, List[String]] =
+      action.actionId match
+        case SourceMigration.RenameEffectKeywordActionId =>
+          SourceMigration.legacyEffectKeywordFiles(targetPath).map(_.map(_.toString))
         case _ =>
-          Nil
+          action.layer match
+            case MigrationLayer.Manifest =>
+              Right(List(WorkspaceManifest.manifestPathForTarget(targetPath).toString))
+            case _ =>
+              Right(Nil)
 
-    private def actionStatusJson(targetPath: Path, action: ActionTemplate, manifest: WorkspaceManifest.State): Json =
-      val status =
-        action.mode match
-          case ActionMode.Automatic =>
-            if manifest.automaticActionSatisfied(action.actionId, toVersion) then "applied" else "pending-auto"
-          case _ =>
-            if manifest.manualActionSatisfied(action.actionId) then "resolved" else "pending-manual"
+    private def actionStatusJson(
+        targetPath: Path,
+        action: ActionTemplate,
+        manifest: WorkspaceManifest.State
+    ): Either[VeriqenError, Json] =
+      for
+        files <- actionFiles(targetPath, action)
+        automaticSatisfied <-
+          if action.mode == ActionMode.Automatic then automaticActionSatisfied(targetPath, action, manifest)
+          else Right(false)
+      yield
+        val status =
+          action.mode match
+            case ActionMode.Automatic =>
+              if automaticSatisfied then "applied" else "pending-auto"
+            case _ =>
+              if manifest.manualActionSatisfied(action.actionId) then "resolved" else "pending-manual"
 
-      val resolution =
-        if action.layer == MigrationLayer.Manifest then
-          WorkspaceManifest.resolutionHint(action.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
-        else Json.nul
+        val resolution =
+          if action.layer == MigrationLayer.Manifest then
+            WorkspaceManifest.resolutionHint(action.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
+          else Json.nul
 
-      Json.obj(
-        "action_id" -> Json.str(action.actionId),
-        "entity_id" -> Json.str(action.entityId),
-        "layer" -> Json.str(action.layer.wireValue),
-        "mode" -> Json.str(action.mode.wireValue),
-        "status" -> Json.str(status),
-        "description" -> Json.str(action.description),
-        "files" -> Json.arr(actionFiles(targetPath, action).map(Json.str)*),
-        "validation_tags" -> Json.arr(action.validationTags.map(Json.str)*),
-        "resolution" -> resolution
-      )
+        Json.obj(
+          "action_id" -> Json.str(action.actionId),
+          "entity_id" -> Json.str(action.entityId),
+          "layer" -> Json.str(action.layer.wireValue),
+          "mode" -> Json.str(action.mode.wireValue),
+          "status" -> Json.str(status),
+          "description" -> Json.str(action.description),
+          "files" -> Json.arr(files.map(Json.str)*),
+          "validation_tags" -> Json.arr(action.validationTags.map(Json.str)*),
+          "resolution" -> resolution
+        )
 
     private def reviewSiteStatusJson(targetPath: Path, site: ReviewSiteTemplate, manifest: WorkspaceManifest.State): Json =
       val resolution =

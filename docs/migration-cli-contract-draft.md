@@ -112,6 +112,11 @@ Primary use:
 - metadata updates,
 - generation of post-apply reports.
 
+Bootstrap note:
+
+- the current implementation already includes one deterministic source rewrite for legacy
+  `effect [` clauses in `.veri` files.
+
 Canonical JSON output:
 
 - [`schemas/migration/migration-report.schema.json`](../schemas/migration/migration-report.schema.json)

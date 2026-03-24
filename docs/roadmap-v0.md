@@ -143,7 +143,7 @@ Exit criteria:
 
 ### Phase 3. Source Migration v1
 
-Status: planned
+Status: in progress
 
 Objective:
 
@@ -161,6 +161,11 @@ Exit criteria:
 
 - at least one concrete language evolution is handled end-to-end through automatic source
   migration and validation.
+
+Bootstrap note:
+
+The first deterministic source rewrite now exists for legacy `effect [` clauses, which are
+rewritten to canonical `effects [` clauses during migration apply.
 
 ### Phase 4. Release Registry v1
 

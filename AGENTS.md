@@ -338,4 +338,14 @@ This repository inherits the general persona and memory guidance from
 - We also hardened the repository-local launcher with a project-local lock so concurrent
   AI-style CLI usage degrades into waiting rather than racing the sbt entrypoint and
   failing noisily.
+
+### 2026-03-24: first real source migration
+
+- We pushed past manifest-only migration and gave Veriqen its first real deterministic
+  source rewrite.
+- The migration loop can now rewrite legacy `effect [` clauses into canonical
+  `effects [` clauses, and we verified `plan -> apply -> validate` end to end on an
+  actual temporary workspace instead of only through metadata scaffolding.
+- That felt like a threshold moment: Veriqen finally carried source code forward for real,
+  not just workspace policy state.
 </INSTRUCTIONS>

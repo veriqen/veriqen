@@ -4,7 +4,7 @@ import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
 
 object MigrationPlanFile:
-  final case class LoadedAction(actionId: String, mode: String)
+  final case class LoadedAction(actionId: String, mode: String, files: List[Path])
   final case class LoadedWorkspaceState(
       manifestExists: Boolean,
       toolchainVersion: Option[String],
@@ -47,11 +47,14 @@ object MigrationPlanFile:
 
   final case class ApplyOutcome(
       manifest: WorkspaceManifest.State,
-      appliedActions: List[String],
+      appliedActions: List[LoadedAction],
+      changedFiles: List[String],
       noOp: Boolean,
       skippedActions: List[String],
       reviewSitesRemaining: List[String]
   )
+
+  final case class AutomaticApplyResult(manifest: WorkspaceManifest.State, changedFiles: List[String])
 
   def load(pathText: String): Either[VeriqenError, LoadedPlan] =
     val planPath = Path.of(pathText).toAbsolutePath.normalize
@@ -115,7 +118,7 @@ object MigrationPlanFile:
         "from_version" -> Json.str(plan.fromVersion),
         "to_version" -> Json.str(plan.toVersion),
         "status" -> Json.str(status),
-        "applied_actions" -> Json.arr(outcome.appliedActions.map(Json.str)*),
+        "applied_actions" -> Json.arr(outcome.appliedActions.map(action => Json.str(action.actionId))*),
         "skipped_actions" -> Json.arr(outcome.skippedActions.map(Json.str)*),
         "review_sites_remaining" -> Json.arr(outcome.reviewSitesRemaining.map(Json.str)*),
         "validation_results" -> validation.toJson,
@@ -128,10 +131,10 @@ object MigrationPlanFile:
   def validateReport(plan: LoadedPlan, targetPath: Path, strict: Boolean): Either[VeriqenError, Json] =
     for
       manifest <- validateCurrentState(plan, targetPath)
+      appliedActions <- resolvedAutomaticActions(plan, targetPath, manifest)
     yield
       val reviewSitesRemaining = unresolvedReviewSites(plan, manifest)
       val skippedActions = unresolvedManualActions(plan, manifest)
-      val appliedActions = resolvedAutomaticActions(plan, manifest)
       val validation = runValidation(plan, targetPath, manifest, reviewSitesRemaining, skippedActions, strict)
       val hasExecutionFailure = !validation.typecheckPassed || !validation.testsPassed || !validation.benchmarksPassed
       val hasStrictFailure =
@@ -170,15 +173,20 @@ object MigrationPlanFile:
   private def applyPlan(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, ApplyOutcome] =
     for
       manifest <- validateCurrentState(plan, targetPath)
-      newlyAppliedActions = pendingAutomaticActions(plan, manifest)
-      updatedManifest <- applyAutomaticActions(plan, manifest)
+      newlyAppliedActions <- pendingAutomaticActions(plan, targetPath, manifest)
+      automaticApplyResult <- applyAutomaticActions(plan, targetPath, manifest)
       writtenManifest <-
-        if newlyAppliedActions.nonEmpty then WorkspaceManifest.write(updatedManifest)
-        else Right(updatedManifest)
+        if newlyAppliedActions.exists(_.actionId == "action::workspace::set-toolchain-version") then
+          WorkspaceManifest.write(automaticApplyResult.manifest)
+        else Right(automaticApplyResult.manifest)
     yield
       ApplyOutcome(
         manifest = writtenManifest,
         appliedActions = newlyAppliedActions,
+        changedFiles = automaticApplyResult.changedFiles ++
+          (if newlyAppliedActions.exists(_.actionId == "action::workspace::set-toolchain-version") then
+             List(writtenManifest.manifestPath.toString)
+           else Nil),
         noOp = newlyAppliedActions.isEmpty,
         skippedActions = unresolvedManualActions(plan, writtenManifest),
         reviewSitesRemaining = unresolvedReviewSites(plan, writtenManifest)
@@ -186,36 +194,62 @@ object MigrationPlanFile:
 
   private def applyAutomaticActions(
       plan: LoadedPlan,
+      targetPath: Path,
       manifest: WorkspaceManifest.State
-  ): Either[VeriqenError, WorkspaceManifest.State] =
+  ): Either[VeriqenError, AutomaticApplyResult] =
     plan.actionIds
       .filter(_.mode == "automatic")
-      .foldLeft[Either[VeriqenError, WorkspaceManifest.State]](Right(manifest)) { (acc, action) =>
-        acc.flatMap(state => applyAutomaticAction(action.actionId, plan, state))
+      .foldLeft[Either[VeriqenError, AutomaticApplyResult]](Right(AutomaticApplyResult(manifest, Nil))) { (acc, action) =>
+        acc.flatMap(result => applyAutomaticAction(action, plan, targetPath, result))
       }
 
   private def applyAutomaticAction(
-      actionId: String,
+      action: LoadedAction,
       plan: LoadedPlan,
-      manifest: WorkspaceManifest.State
-  ): Either[VeriqenError, WorkspaceManifest.State] =
-    actionId match
+      targetPath: Path,
+      current: AutomaticApplyResult
+  ): Either[VeriqenError, AutomaticApplyResult] =
+    action.actionId match
       case "action::workspace::set-toolchain-version" =>
-        Right(manifest.withToolchainVersion(plan.toVersion))
+        Right(current.copy(manifest = current.manifest.withToolchainVersion(plan.toVersion)))
+      case SourceMigration.RenameEffectKeywordActionId =>
+        action.files.foldLeft[Either[VeriqenError, List[String]]](Right(current.changedFiles)) { (acc, file) =>
+          acc.flatMap { changedFiles =>
+            SourceMigration.rewriteLegacyEffectKeyword(file).map { rewritten =>
+              if rewritten then changedFiles :+ file.toString else changedFiles
+            }
+          }
+        }.map(changedFiles => current.copy(changedFiles = changedFiles))
       case other =>
         Left(migrationError("migration.unknown-automatic-action", s"Unknown automatic migration action '$other'"))
 
-  private def resolvedAutomaticActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
+  private def resolvedAutomaticActions(
+      plan: LoadedPlan,
+      targetPath: Path,
+      manifest: WorkspaceManifest.State
+  ): Either[VeriqenError, List[String]] =
     plan.actionIds
       .filter(_.mode == "automatic")
-      .filter(action => manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
-      .map(_.actionId)
+      .foldLeft[Either[VeriqenError, List[String]]](Right(Nil)) { (acc, action) =>
+        for
+          ids <- acc
+          satisfied <- automaticActionSatisfied(action, plan, targetPath, manifest)
+        yield if satisfied then ids :+ action.actionId else ids
+      }
 
-  private def pendingAutomaticActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
+  private def pendingAutomaticActions(
+      plan: LoadedPlan,
+      targetPath: Path,
+      manifest: WorkspaceManifest.State
+  ): Either[VeriqenError, List[LoadedAction]] =
     plan.actionIds
       .filter(_.mode == "automatic")
-      .filterNot(action => manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
-      .map(_.actionId)
+      .foldLeft[Either[VeriqenError, List[LoadedAction]]](Right(Nil)) { (acc, action) =>
+        for
+          items <- acc
+          satisfied <- automaticActionSatisfied(action, plan, targetPath, manifest)
+        yield if satisfied then items else items :+ action
+      }
 
   private def unresolvedManualActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
     plan.actionIds
@@ -284,10 +318,20 @@ object MigrationPlanFile:
         )
       else
         Json.obj(
-          "code" -> Json.str("migration.manifest-updated"),
+          "code" -> Json.str("migration.automatic-actions-applied"),
           "category" -> Json.str("migration"),
-          "message" -> Json.str(s"Workspace manifest updated at '${outcome.manifest.manifestPath}'.")
+          "message" -> Json.str("Deterministic migration actions were applied; rerun validation before accepting the upgrade.")
         )
+
+    val fileDiagnostics =
+      outcome.changedFiles.map { file =>
+        Json.obj(
+          "code" -> Json.str("migration.file-updated"),
+          "category" -> Json.str("migration"),
+          "message" -> Json.str(s"Migration apply updated '$file'."),
+          "file" -> Json.str(file)
+        )
+      }
 
     List(
       Json.obj(
@@ -296,7 +340,7 @@ object MigrationPlanFile:
         "message" -> Json.str("Migration apply completed, but validation has not been executed yet.")
       ),
       progressDiagnostic
-    )
+    ) ++ fileDiagnostics
 
   private def validateCurrentState(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, WorkspaceManifest.State] =
     WorkspaceManifest.loadForTarget(targetPath).flatMap { manifest =>
@@ -350,6 +394,25 @@ object MigrationPlanFile:
   private def renderField(value: Option[String]): String =
     value.getOrElse("null")
 
+  private def automaticActionSatisfied(
+      action: LoadedAction,
+      plan: LoadedPlan,
+      targetPath: Path,
+      manifest: WorkspaceManifest.State
+  ): Either[VeriqenError, Boolean] =
+    action.actionId match
+      case "action::workspace::set-toolchain-version" =>
+        Right(manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
+      case SourceMigration.RenameEffectKeywordActionId =>
+        action.files.foldLeft[Either[VeriqenError, Boolean]](Right(true)) { (acc, file) =>
+          for
+            stillSatisfied <- acc
+            containsLegacy <- SourceMigration.containsLegacyEffectKeyword(file)
+          yield stillSatisfied && !containsLegacy
+        }
+      case other =>
+        Left(migrationError("migration.unknown-automatic-action", s"Unknown automatic migration action '$other'"))
+
   private def compileAllVeri(targetPath: Path): Either[VeriqenError, Unit] =
     val files =
       if Files.isDirectory(targetPath) then
@@ -373,7 +436,8 @@ object MigrationPlanFile:
           obj <- asObject(value, "action")
           actionId <- stringField(obj, "action_id")
           mode <- stringField(obj, "mode")
-        yield items :+ LoadedAction(actionId, mode)
+          files <- optionalStringArrayField(obj, "files")
+        yield items :+ LoadedAction(actionId, mode, files.map(path => Path.of(path).toAbsolutePath.normalize))
       }
     }
 
@@ -458,6 +522,11 @@ object MigrationPlanFile:
         yield items :+ string
       }
     }
+
+  private def optionalStringArrayField(root: Map[String, Json], key: String): Either[VeriqenError, List[String]] =
+    root.get(key) match
+      case None | Some(Json.JNull) => Right(Nil)
+      case Some(_) => stringArrayField(root, key)
 
   private def asObject(json: Json, context: String): Either[VeriqenError, Map[String, Json]] =
     json match

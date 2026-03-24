@@ -69,7 +69,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"semantic-delta\""))
     assert(json.contains("\"schema_version\":\"1\""))
     assert(json.contains("workspace::toolchain-version-pin"))
-    assert(json.contains("\"auto_migratable\":1"))
+    assert(json.contains("\"auto_migratable\":2"))
     assert(json.contains("\"review_migratable\":1"))
     assert(json.contains("\"blocked\":1"))
   }
@@ -99,6 +99,17 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"review_sites_pending\":1"))
     assert(json.contains("\"ready_for_strict_validation\":false"))
     assert(json.contains("\"status\":\"pending-manual\""))
+  }
+
+  test("migrate status reports pending source rewrite for legacy effect syntax") {
+    val workspace = createLegacyEffectWorkspace()
+    val result =
+      Main.dispatch(List("migrate", "status", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"automatic_actions_pending\":2"))
+    assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
+    assert(json.contains(workspace.resolve("legacy_io.veri").toString))
   }
 
   test("query release-gate reports pending automation before apply") {
@@ -207,6 +218,30 @@ class VeriqenSuite extends munit.FunSuite:
     assert(Files.exists(manifest))
     val manifestJson = Files.readString(manifest)
     assert(manifestJson.contains(s""""toolchain_version":"$currentVersion""""))
+  }
+
+  test("migrate apply rewrites legacy effect keyword source files") {
+    val workspace = createLegacyEffectWorkspace()
+    val planFile = writePlanFile(workspace)
+    val applyResult = Main.dispatch(
+      List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")
+    )
+    assert(applyResult.isRight)
+    val applyJson = applyResult.toOption.get.render
+    assert(applyJson.contains(SourceMigration.RenameEffectKeywordActionId))
+    assert(applyJson.contains("migration.file-updated"))
+    assert(applyJson.contains(workspace.resolve("legacy_io.veri").toString))
+
+    val rewritten = Files.readString(workspace.resolve("legacy_io.veri"))
+    assert(rewritten.contains("effects [Io]"))
+    assert(!rewritten.contains("effect [Io]"))
+
+    val validateResult = Main.dispatch(
+      List("migrate", "validate", workspace.toString, "--plan", planFile.toString, "--format", "json")
+    )
+    assert(validateResult.isRight)
+    val validateJson = validateResult.toOption.get.render
+    assert(validateJson.contains("\"typecheck_passed\":true"))
   }
 
   test("migrate apply is a no-op when automatic actions were already applied") {
@@ -443,4 +478,18 @@ class VeriqenSuite extends munit.FunSuite:
     workspace.toFile.deleteOnExit()
     val source = ok("pure_identity")
     Files.writeString(workspace.resolve(source.getFileName), Files.readString(source))
+    workspace
+
+  private def createLegacyEffectWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-legacy-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("legacy_io.veri"),
+      """def main(): Int effect [Io] = {
+        |  val answer = 41 + 1;
+        |  val ignored = printInt(answer);
+        |  answer
+        |}
+        |""".stripMargin
+    )
     workspace

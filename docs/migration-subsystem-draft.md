@@ -144,6 +144,11 @@ declared incompatibility waiver.
 
 Rewrites human-facing `.veri` code so the project remains editable and reviewable.
 
+Bootstrap note:
+
+- the current implementation already exercises this layer with a deterministic rewrite
+  from legacy `effect [` clauses to canonical `effects [` clauses.
+
 ### 6.2 Structural migration
 
 Transforms AST or typed-core forms when source rewriting is inconvenient or lossy.

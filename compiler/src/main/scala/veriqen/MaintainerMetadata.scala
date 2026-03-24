@@ -187,6 +187,14 @@ object MaintainerMetadata:
         relatedEntities = Nil
       ),
       InvariantRecord(
+        id = "parse.effect-clause-keyword-canonical",
+        subsystem = "parser",
+        summary = "Function effect clauses use the canonical `effects` keyword in bootstrap surface syntax.",
+        checkedBy = List("parser.parse-module", "migration.apply"),
+        relatedPasses = List("parser.parse-module", "migration.apply"),
+        relatedEntities = List(SourceMigration.LegacyEffectKeywordEntityId)
+      ),
+      InvariantRecord(
         id = "migration.review-sites-explicit",
         subsystem = "migration",
         summary = "Review-required migration obligations are never silently auto-applied.",
@@ -305,6 +313,18 @@ object MaintainerMetadata:
 
   private val entityRecords: Map[String, EntityRecord] =
     List(
+      EntityRecord(
+        id = SourceMigration.LegacyEffectKeywordEntityId,
+        entityKind = "syntax",
+        subsystem = "parser",
+        summary = "Legacy surface keyword form for effect clauses that should be rewritten to the canonical `effects` clause before parsing.",
+        sourceOfTruth = "surface syntax + migration registry",
+        effects = Nil,
+        relatedInvariants = List("parse.brace-structured-syntax", "parse.effect-clause-keyword-canonical"),
+        relatedPasses = List("parser.parse-module", "migration.apply"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("typecheck")
+      ),
       EntityRecord(
         id = "workspace::toolchain-version-pin",
         entityKind = "workspace",

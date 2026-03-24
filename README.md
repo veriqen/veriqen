@@ -16,7 +16,8 @@ This repository currently contains an early design draft.
 Source files are expected to use the `.veri` extension.
 
 The bootstrap implementation now includes an sbt-based Scala 3 checker/interpreter,
-example `.veri` programs, a JSON-first `inspect` CLI, and a `/spec` formal skeleton.
+example `.veri` programs, a JSON-first `inspect` CLI, seeded migration/query metadata,
+and a `/spec` formal skeleton.
 
 ## Documents
 
@@ -84,6 +85,10 @@ bootstrap registry, including `0.0.9-dev -> 0.1.0-dev` and `0.1.0-dev -> 0.1.0-d
 `migrate apply` now writes or updates a workspace-level `veriqen-workspace.json` file.
 Review-required and blocked migration obligations can then be completed by editing that
 manifest before rerunning `migrate validate`.
+
+The bootstrap migration loop now also includes one real deterministic source rewrite:
+legacy `effect [` clauses can be migrated to canonical `effects [` clauses before
+validation.
 
 ## Working thesis
 
