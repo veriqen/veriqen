@@ -1,0 +1,161 @@
+{
+  "schema_version": "1",
+  "kind": "release-transition",
+  "from_version": "0.0.9-dev",
+  "to_version": "0.1.0-dev",
+  "changes": [
+    {
+      "entity_id": "syntax::effect-clause-keyword",
+      "entity_kind": "syntax",
+      "summary": "Legacy `effect [` clauses should be rewritten to canonical `effects [` clauses.",
+      "compatibility": "auto-migratable",
+      "migration_available": true,
+      "replacement_entity_ids": [
+        "syntax::effects-clause-keyword"
+      ],
+      "preserved_invariants": [
+        "effect clauses remain explicit in surface signatures"
+      ],
+      "new_obligations": [],
+      "rule_ids": [
+        "source.rename-effect-keyword"
+      ],
+      "validation_requirements": [
+        "typecheck"
+      ],
+      "preservation_claim": "syntactic-adaptation",
+      "notes": [
+        "Bootstrap source migration rewrites the legacy keyword before typechecking the target release."
+      ]
+    },
+    {
+      "entity_id": "workspace::toolchain-version-pin",
+      "entity_kind": "workspace",
+      "summary": "Projects should pin the Veriqen toolchain version for migration-aware automation.",
+      "compatibility": "auto-migratable",
+      "migration_available": true,
+      "replacement_entity_ids": [],
+      "preserved_invariants": [
+        "builds remain tied to an explicit toolchain release"
+      ],
+      "new_obligations": [
+        "declare-toolchain-version"
+      ],
+      "rule_ids": [
+        "workspace.set-toolchain-version"
+      ],
+      "validation_requirements": [
+        "typecheck"
+      ],
+      "preservation_claim": "syntactic-adaptation",
+      "notes": [
+        "Bootstrap release metadata treats this as a workspace-level upgrade action."
+      ]
+    },
+    {
+      "entity_id": "workspace::migration-policy",
+      "entity_kind": "workspace",
+      "summary": "Projects should declare migration policy metadata for release automation and review gating.",
+      "compatibility": "review-migratable",
+      "migration_available": true,
+      "replacement_entity_ids": [],
+      "preserved_invariants": [
+        "migration review obligations remain explicit"
+      ],
+      "new_obligations": [
+        "declare-migration-policy"
+      ],
+      "rule_ids": [
+        "workspace.add-migration-policy"
+      ],
+      "validation_requirements": [
+        "manual-review",
+        "package-graph-check"
+      ],
+      "preservation_claim": "contract-preservation",
+      "notes": [
+        "Bootstrap registry cannot infer the right review policy automatically."
+      ]
+    },
+    {
+      "entity_id": "workspace::mixed-version-policy",
+      "entity_kind": "workspace",
+      "summary": "Mixed-version workspace policy must still be written manually when staged upgrades are needed.",
+      "compatibility": "blocked",
+      "migration_available": false,
+      "replacement_entity_ids": [],
+      "preserved_invariants": [],
+      "new_obligations": [
+        "set-mixed-version-policy-manually"
+      ],
+      "rule_ids": [
+        "workspace.set-mixed-version-policy"
+      ],
+      "validation_requirements": [
+        "manual-review"
+      ],
+      "preservation_claim": "contract-preservation",
+      "notes": [
+        "No automatic migration rule exists yet for mixed-version workspace policy."
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "action::source::rename-effect-keyword",
+      "entity_id": "syntax::effect-clause-keyword",
+      "rule_id": "source.rename-effect-keyword",
+      "layer": "source",
+      "mode": "automatic",
+      "description": "Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.",
+      "validation_tags": [
+        "typecheck"
+      ]
+    },
+    {
+      "action_id": "action::workspace::set-toolchain-version",
+      "entity_id": "workspace::toolchain-version-pin",
+      "rule_id": "workspace.set-toolchain-version",
+      "layer": "manifest",
+      "mode": "automatic",
+      "description": "Declare Veriqen toolchain version metadata for the target workspace.",
+      "validation_tags": [
+        "typecheck"
+      ]
+    },
+    {
+      "action_id": "action::workspace::set-mixed-version-policy",
+      "entity_id": "workspace::mixed-version-policy",
+      "rule_id": "workspace.set-mixed-version-policy",
+      "layer": "manifest",
+      "mode": "blocked",
+      "description": "Define mixed-version workspace policy manually; no automatic migration is available yet.",
+      "validation_tags": [
+        "manual-review"
+      ]
+    }
+  ],
+  "review_sites": [
+    {
+      "site_id": "review::workspace::migration-policy",
+      "entity_id": "workspace::migration-policy",
+      "reason": "Choose an explicit migration policy for review-required upgrades.",
+      "candidates": [
+        "strict",
+        "staged"
+      ],
+      "notes": [
+        "Bootstrap migration planning cannot infer the correct migration policy automatically."
+      ]
+    }
+  ],
+  "validation": {
+    "requires_typecheck": true,
+    "required_tests": [],
+    "required_benchmarks": [],
+    "behavior_regressions": [],
+    "package_graph_checks": [
+      "workspace-migration-policy"
+    ]
+  }
+}

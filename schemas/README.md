@@ -13,6 +13,7 @@ It is to make the platform's maintainer-facing contracts explicit enough that:
 Current focus:
 
 - migration subsystem schemas.
+- release transition artifact schemas.
 - workspace manifest schema.
 - migration status schema.
 - maintainer query schemas, including entity, validation, and unsafe-boundary lookup.

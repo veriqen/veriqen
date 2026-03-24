@@ -1,0 +1,233 @@
+package veriqen
+
+import scala.util.Using
+
+object ReleaseArtifactLoader:
+  def loadResource(resourcePath: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
+    readResource(resourcePath).flatMap(parseTransition)
+
+  private def readResource(resourcePath: String): Either[VeriqenError, String] =
+    val normalized = if resourcePath.startsWith("/") then resourcePath.drop(1) else resourcePath
+    Option(getClass.getClassLoader.getResourceAsStream(normalized))
+      .toRight(
+        migrationError(
+          "migration.release-artifact-missing",
+          s"Release artifact resource '$resourcePath' was not found"
+        )
+      )
+      .flatMap { stream =>
+        Using(stream)(scala.io.Source.fromInputStream(_).mkString).toEither.left.map(error =>
+          migrationError(
+            "migration.release-artifact-read-failed",
+            s"Failed to read release artifact '$resourcePath': ${error.getMessage}"
+          )
+        )
+      }
+
+  private def parseTransition(source: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
+    for
+      json <- JsonParser.parse(source)
+      root <- asObject(json, "release artifact root")
+      _ <- expectString(root, "schema_version", "1")
+      _ <- expectString(root, "kind", "release-transition")
+      fromVersion <- stringField(root, "from_version")
+      toVersion <- stringField(root, "to_version")
+      changes <- changesField(root)
+      actions <- actionsField(root)
+      reviewSites <- reviewSitesField(root)
+      validation <- validationField(root)
+    yield
+      ReleaseRegistry.ReleaseTransition(
+        fromVersion = fromVersion,
+        toVersion = toVersion,
+        changes = changes,
+        actions = actions,
+        reviewSites = reviewSites,
+        validation = validation
+      )
+
+  private def changesField(root: Map[String, Json]): Either[VeriqenError, List[ReleaseRegistry.SemanticChange]] =
+    arrayField(root, "changes").flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[ReleaseRegistry.SemanticChange]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          obj <- asObject(value, "semantic change")
+          entityId <- stringField(obj, "entity_id")
+          entityKind <- stringField(obj, "entity_kind")
+          summary <- stringField(obj, "summary")
+          compatibility <- compatibilityClass(obj)
+          migrationAvailable <- booleanField(obj, "migration_available")
+          replacementEntityIds <- stringArrayField(obj, "replacement_entity_ids")
+          preservedInvariants <- stringArrayField(obj, "preserved_invariants")
+          newObligations <- stringArrayField(obj, "new_obligations")
+          ruleIds <- stringArrayField(obj, "rule_ids")
+          validationRequirements <- stringArrayField(obj, "validation_requirements")
+          preservationClaim <- preservationClaimField(obj)
+          notes <- stringArrayField(obj, "notes")
+        yield
+          items :+ ReleaseRegistry.SemanticChange(
+            entityId = entityId,
+            entityKind = entityKind,
+            summary = summary,
+            compatibility = compatibility,
+            migrationAvailable = migrationAvailable,
+            replacementEntityIds = replacementEntityIds,
+            preservedInvariants = preservedInvariants,
+            newObligations = newObligations,
+            ruleIds = ruleIds,
+            validationRequirements = validationRequirements,
+            preservationClaim = preservationClaim,
+            notes = notes
+          )
+      }
+    }
+
+  private def actionsField(root: Map[String, Json]): Either[VeriqenError, List[ReleaseRegistry.ActionTemplate]] =
+    arrayField(root, "actions").flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[ReleaseRegistry.ActionTemplate]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          obj <- asObject(value, "action")
+          actionId <- stringField(obj, "action_id")
+          entityId <- stringField(obj, "entity_id")
+          ruleId <- stringField(obj, "rule_id")
+          layer <- migrationLayer(obj)
+          mode <- actionMode(obj)
+          description <- stringField(obj, "description")
+          validationTags <- stringArrayField(obj, "validation_tags")
+        yield
+          items :+ ReleaseRegistry.ActionTemplate(
+            actionId = actionId,
+            entityId = entityId,
+            ruleId = ruleId,
+            layer = layer,
+            mode = mode,
+            description = description,
+            validationTags = validationTags
+          )
+      }
+    }
+
+  private def reviewSitesField(root: Map[String, Json]): Either[VeriqenError, List[ReleaseRegistry.ReviewSiteTemplate]] =
+    arrayField(root, "review_sites").flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[ReleaseRegistry.ReviewSiteTemplate]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          obj <- asObject(value, "review site")
+          siteId <- stringField(obj, "site_id")
+          entityId <- stringField(obj, "entity_id")
+          reason <- stringField(obj, "reason")
+          candidates <- stringArrayField(obj, "candidates")
+          notes <- stringArrayField(obj, "notes")
+        yield
+          items :+ ReleaseRegistry.ReviewSiteTemplate(
+            siteId = siteId,
+            entityId = entityId,
+            reason = reason,
+            candidates = candidates,
+            notes = notes
+          )
+      }
+    }
+
+  private def validationField(root: Map[String, Json]): Either[VeriqenError, ReleaseRegistry.ValidationTemplate] =
+    for
+      value <- field(root, "validation")
+      obj <- asObject(value, "validation")
+      requiresTypecheck <- booleanField(obj, "requires_typecheck")
+      requiredTests <- stringArrayField(obj, "required_tests")
+      requiredBenchmarks <- stringArrayField(obj, "required_benchmarks")
+      behaviorRegressions <- stringArrayField(obj, "behavior_regressions")
+      packageGraphChecks <- stringArrayField(obj, "package_graph_checks")
+    yield
+      ReleaseRegistry.ValidationTemplate(
+        requiresTypecheck = requiresTypecheck,
+        requiredTests = requiredTests,
+        requiredBenchmarks = requiredBenchmarks,
+        behaviorRegressions = behaviorRegressions,
+        packageGraphChecks = packageGraphChecks
+      )
+
+  private def compatibilityClass(root: Map[String, Json]): Either[VeriqenError, ReleaseRegistry.CompatibilityClass] =
+    stringField(root, "compatibility").flatMap {
+      case "transparent" => Right(ReleaseRegistry.CompatibilityClass.Transparent)
+      case "source-compatible" => Right(ReleaseRegistry.CompatibilityClass.SourceCompatible)
+      case "auto-migratable" => Right(ReleaseRegistry.CompatibilityClass.AutoMigratable)
+      case "review-migratable" => Right(ReleaseRegistry.CompatibilityClass.ReviewMigratable)
+      case "blocked" => Right(ReleaseRegistry.CompatibilityClass.Blocked)
+      case other => Left(migrationError("migration.release-artifact-invalid-enum", s"Unknown compatibility '$other'"))
+    }
+
+  private def preservationClaimField(root: Map[String, Json]): Either[VeriqenError, ReleaseRegistry.PreservationClaim] =
+    stringField(root, "preservation_claim").flatMap {
+      case "syntactic-adaptation" => Right(ReleaseRegistry.PreservationClaim.SyntacticAdaptation)
+      case "contract-preservation" => Right(ReleaseRegistry.PreservationClaim.ContractPreservation)
+      case "behavioral-preservation" => Right(ReleaseRegistry.PreservationClaim.BehavioralPreservation)
+      case "proof-backed-preservation" => Right(ReleaseRegistry.PreservationClaim.ProofBackedPreservation)
+      case other => Left(migrationError("migration.release-artifact-invalid-enum", s"Unknown preservation claim '$other'"))
+    }
+
+  private def migrationLayer(root: Map[String, Json]): Either[VeriqenError, ReleaseRegistry.MigrationLayer] =
+    stringField(root, "layer").flatMap {
+      case "source" => Right(ReleaseRegistry.MigrationLayer.Source)
+      case "surface-ast" => Right(ReleaseRegistry.MigrationLayer.SurfaceAst)
+      case "typed-core" => Right(ReleaseRegistry.MigrationLayer.TypedCore)
+      case "manifest" => Right(ReleaseRegistry.MigrationLayer.Manifest)
+      case "release-metadata" => Right(ReleaseRegistry.MigrationLayer.ReleaseMetadata)
+      case other => Left(migrationError("migration.release-artifact-invalid-enum", s"Unknown migration layer '$other'"))
+    }
+
+  private def actionMode(root: Map[String, Json]): Either[VeriqenError, ReleaseRegistry.ActionMode] =
+    stringField(root, "mode").flatMap {
+      case "automatic" => Right(ReleaseRegistry.ActionMode.Automatic)
+      case "proposed" => Right(ReleaseRegistry.ActionMode.Proposed)
+      case "blocked" => Right(ReleaseRegistry.ActionMode.Blocked)
+      case other => Left(migrationError("migration.release-artifact-invalid-enum", s"Unknown action mode '$other'"))
+    }
+
+  private def field(root: Map[String, Json], key: String): Either[VeriqenError, Json] =
+    root.get(key).toRight(migrationError("migration.release-artifact-missing-field", s"Missing required field '$key'"))
+
+  private def expectString(root: Map[String, Json], key: String, expected: String): Either[VeriqenError, Unit] =
+    stringField(root, key).flatMap { value =>
+      if value == expected then Right(())
+      else Left(migrationError("migration.release-artifact-field-mismatch", s"Expected '$key' to equal '$expected', found '$value'"))
+    }
+
+  private def stringField(root: Map[String, Json], key: String): Either[VeriqenError, String] =
+    field(root, key).flatMap {
+      case Json.JStr(value) => Right(value)
+      case _ => Left(migrationError("migration.release-artifact-type-mismatch", s"Field '$key' must be a string"))
+    }
+
+  private def booleanField(root: Map[String, Json], key: String): Either[VeriqenError, Boolean] =
+    field(root, key).flatMap {
+      case Json.JBool(value) => Right(value)
+      case _ => Left(migrationError("migration.release-artifact-type-mismatch", s"Field '$key' must be a boolean"))
+    }
+
+  private def arrayField(root: Map[String, Json], key: String): Either[VeriqenError, List[Json]] =
+    field(root, key).flatMap {
+      case Json.JArr(values) => Right(values)
+      case _ => Left(migrationError("migration.release-artifact-type-mismatch", s"Field '$key' must be an array"))
+    }
+
+  private def stringArrayField(root: Map[String, Json], key: String): Either[VeriqenError, List[String]] =
+    arrayField(root, key).flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[String]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          string <- value match
+            case Json.JStr(v) => Right(v)
+            case _ => Left(migrationError("migration.release-artifact-type-mismatch", s"Field '$key' must contain only strings"))
+        yield items :+ string
+      }
+    }
+
+  private def asObject(json: Json, context: String): Either[VeriqenError, Map[String, Json]] =
+    json match
+      case Json.JObj(fields) => Right(fields.toMap)
+      case _ => Left(migrationError("migration.release-artifact-type-mismatch", s"Expected object for $context"))
+
+  private def migrationError(code: String, message: String): VeriqenError =
+    VeriqenError(code, ErrorCategory.Migration, message, None)

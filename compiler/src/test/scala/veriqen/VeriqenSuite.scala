@@ -74,6 +74,15 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"blocked\":1"))
   }
 
+  test("seeded release transition loads from artifact resource") {
+    val result = ReleaseArtifactLoader.loadResource(s"/veriqen/releases/$previousVersion--$currentVersion.json")
+    assert(result.isRight)
+    val transition = result.toOption.get
+    assertEquals(transition.fromVersion, previousVersion)
+    assertEquals(transition.toVersion, currentVersion)
+    assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
+  }
+
   test("migrate plan returns seeded actions and review sites for bootstrap release metadata") {
     val result = Main.dispatch(
       List("migrate", "plan", repoRoot.resolve("examples").toString, "--from", previousVersion, "--to", currentVersion, "--format", "json")

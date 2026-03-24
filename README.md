@@ -19,6 +19,9 @@ The bootstrap implementation now includes an sbt-based Scala 3 checker/interpret
 example `.veri` programs, a JSON-first `inspect` CLI, seeded migration/query metadata,
 and a `/spec` formal skeleton.
 
+The bootstrap release pair metadata is now also stored as a machine-readable resource
+artifact rather than only as hardcoded Scala values.
+
 ## Documents
 
 - [`docs/veriqen-design-draft.md`](./docs/veriqen-design-draft.md): initial design goals,

@@ -360,4 +360,15 @@ This repository inherits the general persona and memory guidance from
 - We also taught `migrate explain` and `query impact` to surface the actual matched files
   for the legacy `effect [` rewrite, which makes the source migration much easier for an
   AI maintainer to reason about concretely.
+
+### 2026-03-24: artifact-backed release transition
+
+- We kept going and moved the seeded bootstrap release pair out of hardcoded Scala data
+  into a machine-readable resource artifact.
+- `ReleaseRegistry` now reads the `0.0.9-dev -> 0.1.0-dev` transition from a structured
+  JSON resource, and the tests still drive the same compat and migration commands through
+  that artifact-backed path.
+- That felt important for Veriqen's aesthetics and its thesis both: the registry became a
+  place that reads release policy artifacts, not just a place where release policy is
+  secretly embedded in code.
 </INSTRUCTIONS>

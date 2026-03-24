@@ -54,14 +54,16 @@ object ReleaseRegistry:
         VeriqenError(
           "migration.unsupported-release-pair",
           ErrorCategory.Migration,
-          s"No seeded migration metadata exists for release pair $fromVersion -> $toVersion",
-          None
+            s"No seeded migration metadata exists for release pair $fromVersion -> $toVersion",
+            None
+          )
         )
-      )
+      .flatMap(identity)
 
-  private lazy val transitions: Map[(String, String), ReleaseTransition] = Map(
-    (BootstrapSeedVersion, currentVersion) -> seededTransition,
-    (currentVersion, currentVersion) -> emptyTransition(currentVersion)
+  private lazy val transitions: Map[(String, String), Either[VeriqenError, ReleaseTransition]] = Map(
+    (BootstrapSeedVersion, currentVersion) ->
+      ReleaseArtifactLoader.loadResource(s"/veriqen/releases/$BootstrapSeedVersion--$currentVersion.json"),
+    (currentVersion, currentVersion) -> Right(emptyTransition(currentVersion))
   )
 
   private def emptyTransition(version: String): ReleaseTransition =
@@ -77,115 +79,6 @@ object ReleaseRegistry:
         requiredBenchmarks = Nil,
         behaviorRegressions = Nil,
         packageGraphChecks = Nil
-      )
-    )
-
-  private val seededTransition: ReleaseTransition =
-    ReleaseTransition(
-      fromVersion = BootstrapSeedVersion,
-      toVersion = currentVersion,
-      changes = List(
-        SemanticChange(
-          entityId = SourceMigration.LegacyEffectKeywordEntityId,
-          entityKind = "syntax",
-          summary = "Legacy `effect [` clauses should be rewritten to canonical `effects [` clauses.",
-          compatibility = CompatibilityClass.AutoMigratable,
-          migrationAvailable = true,
-          replacementEntityIds = List(SourceMigration.CanonicalEffectKeywordEntityId),
-          preservedInvariants = List("effect clauses remain explicit in surface signatures"),
-          newObligations = Nil,
-          ruleIds = List(SourceMigration.RenameEffectKeywordRuleId),
-          validationRequirements = List("typecheck"),
-          preservationClaim = PreservationClaim.SyntacticAdaptation,
-          notes = List("Bootstrap source migration rewrites the legacy keyword before typechecking the target release.")
-        ),
-        SemanticChange(
-          entityId = "workspace::toolchain-version-pin",
-          entityKind = "workspace",
-          summary = "Projects should pin the Veriqen toolchain version for migration-aware automation.",
-          compatibility = CompatibilityClass.AutoMigratable,
-          migrationAvailable = true,
-          replacementEntityIds = Nil,
-          preservedInvariants = List("builds remain tied to an explicit toolchain release"),
-          newObligations = List("declare-toolchain-version"),
-          ruleIds = List("workspace.set-toolchain-version"),
-          validationRequirements = List("typecheck"),
-          preservationClaim = PreservationClaim.SyntacticAdaptation,
-          notes = List("Bootstrap release metadata treats this as a workspace-level upgrade action.")
-        ),
-        SemanticChange(
-          entityId = "workspace::migration-policy",
-          entityKind = "workspace",
-          summary = "Projects should declare migration policy metadata for release automation and review gating.",
-          compatibility = CompatibilityClass.ReviewMigratable,
-          migrationAvailable = true,
-          replacementEntityIds = Nil,
-          preservedInvariants = List("migration review obligations remain explicit"),
-          newObligations = List("declare-migration-policy"),
-          ruleIds = List("workspace.add-migration-policy"),
-          validationRequirements = List("manual-review", "package-graph-check"),
-          preservationClaim = PreservationClaim.ContractPreservation,
-          notes = List("Bootstrap registry cannot infer the right review policy automatically.")
-        ),
-        SemanticChange(
-          entityId = "workspace::mixed-version-policy",
-          entityKind = "workspace",
-          summary = "Mixed-version workspace policy must still be written manually when staged upgrades are needed.",
-          compatibility = CompatibilityClass.Blocked,
-          migrationAvailable = false,
-          replacementEntityIds = Nil,
-          preservedInvariants = Nil,
-          newObligations = List("set-mixed-version-policy-manually"),
-          ruleIds = List("workspace.set-mixed-version-policy"),
-          validationRequirements = List("manual-review"),
-          preservationClaim = PreservationClaim.ContractPreservation,
-          notes = List("No automatic migration rule exists yet for mixed-version workspace policy.")
-        )
-      ),
-      actions = List(
-        ActionTemplate(
-          actionId = SourceMigration.RenameEffectKeywordActionId,
-          entityId = SourceMigration.LegacyEffectKeywordEntityId,
-          ruleId = SourceMigration.RenameEffectKeywordRuleId,
-          layer = MigrationLayer.Source,
-          mode = ActionMode.Automatic,
-          description = "Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.",
-          validationTags = List("typecheck")
-        ),
-        ActionTemplate(
-          actionId = "action::workspace::set-toolchain-version",
-          entityId = "workspace::toolchain-version-pin",
-          ruleId = "workspace.set-toolchain-version",
-          layer = MigrationLayer.Manifest,
-          mode = ActionMode.Automatic,
-          description = "Declare Veriqen toolchain version metadata for the target workspace.",
-          validationTags = List("typecheck")
-        ),
-        ActionTemplate(
-          actionId = "action::workspace::set-mixed-version-policy",
-          entityId = "workspace::mixed-version-policy",
-          ruleId = "workspace.set-mixed-version-policy",
-          layer = MigrationLayer.Manifest,
-          mode = ActionMode.Blocked,
-          description = "Define mixed-version workspace policy manually; no automatic migration is available yet.",
-          validationTags = List("manual-review")
-        )
-      ),
-      reviewSites = List(
-        ReviewSiteTemplate(
-          siteId = "review::workspace::migration-policy",
-          entityId = "workspace::migration-policy",
-          reason = "Choose an explicit migration policy for review-required upgrades.",
-          candidates = List("strict", "staged"),
-          notes = List("Bootstrap migration planning cannot infer the correct migration policy automatically.")
-        )
-      ),
-      validation = ValidationTemplate(
-        requiresTypecheck = true,
-        requiredTests = Nil,
-        requiredBenchmarks = Nil,
-        behaviorRegressions = Nil,
-        packageGraphChecks = List("workspace-migration-policy")
       )
     )
 

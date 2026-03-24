@@ -170,7 +170,7 @@ rewritten to canonical `effects [` clauses during migration apply.
 
 ### Phase 4. Release Registry v1
 
-Status: planned
+Status: in progress
 
 Objective:
 
@@ -188,6 +188,11 @@ Exit criteria:
 
 - new release pairs can be added through structured metadata rather than ad hoc code edits,
 - and every migration command operates from those artifacts.
+
+Bootstrap note:
+
+The seeded `0.0.9-dev -> 0.1.0-dev` release pair now loads from a machine-readable resource
+artifact instead of a hardcoded transition definition alone.
 
 ### Phase 5. Ecosystem Substrate v1
 
