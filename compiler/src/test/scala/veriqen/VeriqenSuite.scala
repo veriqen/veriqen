@@ -41,6 +41,12 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"brace_effect","result":"42","output":["42"]}""")
   }
 
+  test("string program runs end-to-end") {
+    val result = Main.dispatch(List("run", ok("string_io").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"string_io","result":"hello!","output":["hello"]}""")
+  }
+
   test("legacy def syntax is rejected") {
     val source = Files.createTempFile("veriqen-legacy-def-", ".veri")
     source.toFile.deleteOnExit()
@@ -74,6 +80,14 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains(""""node":"fn""""))
     assert(!json.contains(""""node":"def""""))
+  }
+
+  test("inspect ast exposes string literals") {
+    val result = Main.dispatch(List("inspect", ok("string_io").toString, "--stage", "ast", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains(""""node":"string""""))
+    assert(json.contains("\"value\":\"hello\""))
   }
 
   test("inspect effects shows declared and inferred sets") {
@@ -137,6 +151,14 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(transition.fromVersion, previousVersion)
     assertEquals(transition.toVersion, currentVersion)
     assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
+  }
+
+  test("release artifact index loads multiple resource-defined pairs") {
+    val result = ReleaseArtifactLoader.loadIndex("/veriqen/releases/index.json")
+    assert(result.isRight)
+    val transitions = result.toOption.get
+    assertEquals(transitions.contains((previousVersion, currentVersion)), true)
+    assertEquals(transitions.contains((currentVersion, currentVersion)), true)
   }
 
   test("migrate plan returns seeded actions and review sites for bootstrap release metadata") {

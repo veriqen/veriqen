@@ -300,6 +300,9 @@ object Parser:
         case IntLit =>
           val tok = expect(IntLit)
           Right(IntExpr(tok.lexeme.toInt, tok.span))
+        case StringLit =>
+          val tok = expect(StringLit)
+          Right(StringExpr(tok.lexeme, tok.span))
         case True =>
           val tok = expect(True)
           Right(BoolExpr(true, tok.span))

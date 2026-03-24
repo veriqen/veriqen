@@ -123,6 +123,8 @@ object Inspector:
     expr match
       case IntExpr(value, span) =>
         Json.obj("node" -> Json.str("int"), "value" -> Json.num(value), "span" -> span.toJson)
+      case StringExpr(value, span) =>
+        Json.obj("node" -> Json.str("string"), "value" -> Json.str(value), "span" -> span.toJson)
       case BoolExpr(value, span) =>
         Json.obj("node" -> Json.str("bool"), "value" -> Json.bool(value), "span" -> span.toJson)
       case UnitExpr(span) =>

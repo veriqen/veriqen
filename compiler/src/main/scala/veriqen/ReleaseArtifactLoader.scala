@@ -6,6 +6,32 @@ object ReleaseArtifactLoader:
   def loadResource(resourcePath: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
     readResource(resourcePath).flatMap(parseTransition)
 
+  def loadIndex(resourcePath: String): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
+    for
+      source <- readResource(resourcePath)
+      json <- JsonParser.parse(source)
+      root <- asObject(json, "release artifact index root")
+      _ <- expectString(root, "schema_version", "1")
+      _ <- expectString(root, "kind", "release-index")
+      resources <- stringArrayField(root, "resources")
+      transitions <- resources.foldLeft[Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]]](Right(Map.empty)) {
+        case (Right(acc), resource) =>
+          loadResource(resource).flatMap { transition =>
+            val key = (transition.fromVersion, transition.toVersion)
+            if acc.contains(key) then
+              Left(
+                migrationError(
+                  "migration.release-artifact-duplicate-pair",
+                  s"Duplicate release transition for ${transition.fromVersion} -> ${transition.toVersion}"
+                )
+              )
+            else Right(acc + (key -> transition))
+          }
+        case (left @ Left(_), _) =>
+          left
+      }
+    yield transitions
+
   private def readResource(resourcePath: String): Either[VeriqenError, String] =
     val normalized = if resourcePath.startsWith("/") then resourcePath.drop(1) else resourcePath
     Option(getClass.getClassLoader.getResourceAsStream(normalized))

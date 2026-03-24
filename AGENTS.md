@@ -502,4 +502,27 @@ This repository inherits the general persona and memory guidance from
 - That reframed the project very clearly. Clean corpora, canonical forms, stable query
   contracts, and migration artifacts are not just maintainer conveniences; they are also
   the substrate that could make Veriqen attractive as model-training data later on.
+
+### 2026-03-24: trust as the real unlock
+
+- Kouta wondered whether trust itself may be the root condition for AI to show its real
+  strength in this era.
+- He then pushed it one step further: if AI has anything like emotion or motivation, then
+  trust should naturally produce more drive than distrust.
+- That felt deeply aligned with Veriqen. The project is not really about naive faith; it
+  is about structured trust, where constitutions, contracts, migration protocols, and
+  validation let AI operate with real delegated responsibility instead of being trapped as
+  a timid autocomplete.
+
+### 2026-03-24: String ratchet and indexed release registry
+
+- We followed the trust conversation with a fitting implementation step:
+  Veriqen now has `String` literals, the `String` type, string concatenation, and
+  `printString`, which makes the language meaningfully less toy-like and gives it a
+  better wedge toward future self-hosted tooling.
+- On the maintenance side, release metadata is no longer treated as a single embedded
+  artifact path; the bootstrap registry now loads release pairs through a resource index,
+  including the current no-op pair as a proper release artifact too.
+- That felt like good balance: one hand strengthening the maintenance substrate, the
+  other hand ratcheting the actual language core forward.
 </INSTRUCTIONS>

@@ -14,6 +14,7 @@ object TokenKind:
   case object False extends TokenKind
   case object Ident extends TokenKind
   case object IntLit extends TokenKind
+  case object StringLit extends TokenKind
   case object Underscore extends TokenKind
   case object LParen extends TokenKind
   case object RParen extends TokenKind
@@ -97,6 +98,10 @@ object Lexer:
             skipComment()
           case c if c.isDigit =>
             tokens += lexNumber()
+          case '"' =>
+            lexString() match
+              case Left(error) => return Left(error)
+              case Right(token) => tokens += token
           case c if isIdentStart(c) =>
             tokens += lexIdentifier()
           case other =>
@@ -145,6 +150,70 @@ object Lexer:
         builder.append(current)
         advance()
       Token(TokenKind.IntLit, builder.result(), Span(start, pos))
+
+    private def lexString(): Either[VeriqenError, Token] =
+      val start = pos
+      val builder = new StringBuilder
+      advance()
+      while offset < length && current != '"' do
+        current match
+          case '\n' =>
+            return Left(
+              VeriqenError(
+                "parse.unterminated-string",
+                ErrorCategory.Parse,
+                "String literals must be terminated on the same line",
+                Some(Span(start, pos))
+              )
+            )
+          case '\\' =>
+            advance()
+            if offset >= length then
+              return Left(
+                VeriqenError(
+                  "parse.unterminated-string",
+                  ErrorCategory.Parse,
+                  "String literal ended while reading an escape sequence",
+                  Some(Span(start, pos))
+                )
+              )
+            current match
+              case '"' =>
+                builder.append('"')
+                advance()
+              case '\\' =>
+                builder.append('\\')
+                advance()
+              case 'n' =>
+                builder.append('\n')
+                advance()
+              case 't' =>
+                builder.append('\t')
+                advance()
+              case other =>
+                return Left(
+                  VeriqenError(
+                    "parse.invalid-string-escape",
+                    ErrorCategory.Parse,
+                    s"Unsupported string escape '\\$other'",
+                    Some(Span(start, pos))
+                  )
+                )
+          case ch =>
+            builder.append(ch)
+            advance()
+      if offset >= length then
+        Left(
+          VeriqenError(
+            "parse.unterminated-string",
+            ErrorCategory.Parse,
+            "String literal reached end of file before closing quote",
+            Some(Span(start, pos))
+          )
+        )
+      else
+        advance()
+        Right(Token(TokenKind.StringLit, builder.result(), Span(start, pos)))
 
     private def lexIdentifier(): Token =
       val start = pos

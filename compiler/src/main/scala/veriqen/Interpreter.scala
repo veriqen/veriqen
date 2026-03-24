@@ -72,6 +72,7 @@ object Interpreter:
     def eval(expr: TypedExpr, locals: Map[String, Value]): Either[VeriqenError, Value] =
       expr match
         case TypedInt(value, _, _, _) => Right(IntValue(value))
+        case TypedString(value, _, _, _) => Right(StringValue(value))
         case TypedBool(value, _, _, _) => Right(BoolValue(value))
         case TypedUnit(_, _, _) => Right(UnitValue)
         case TypedName(name, resolvedId, _, _, _) =>
@@ -102,6 +103,20 @@ object Interpreter:
                       "runtime.invalid-builtin",
                       ErrorCategory.Runtime,
                       "printInt expects one Int argument",
+                      None
+                    )
+                  )
+            else if targetId == "builtin::printString" then
+              evaluatedArgs match
+                case List(StringValue(value)) =>
+                  output += value
+                  Right(UnitValue)
+                case _ =>
+                  Left(
+                    VeriqenError(
+                      "runtime.invalid-builtin",
+                      ErrorCategory.Runtime,
+                      "printString expects one String argument",
                       None
                     )
                   )
@@ -162,9 +177,10 @@ object Interpreter:
     private def evalBinary(op: String, left: Value, right: Value): Either[VeriqenError, Value] =
       (op, left, right) match
         case ("+", IntValue(l), IntValue(r)) => Right(IntValue(l + r))
+        case ("+", StringValue(l), StringValue(r)) => Right(StringValue(l + r))
         case ("-", IntValue(l), IntValue(r)) => Right(IntValue(l - r))
         case ("*", IntValue(l), IntValue(r)) => Right(IntValue(l * r))
-        case ("==", l, r) => Right(BoolValue(l.render == r.render))
+        case ("==", l, r) => Right(BoolValue(valuesEqual(l, r)))
         case _ =>
           Left(
             VeriqenError(
@@ -174,6 +190,16 @@ object Interpreter:
               None
             )
           )
+
+    private def valuesEqual(left: Value, right: Value): Boolean =
+      (left, right) match
+        case (IntValue(l), IntValue(r)) => l == r
+        case (StringValue(l), StringValue(r)) => l == r
+        case (BoolValue(l), BoolValue(r)) => l == r
+        case (UnitValue, UnitValue) => true
+        case (EnumValue(ln, lf), EnumValue(rn, rf)) =>
+          ln == rn && lf.length == rf.length && lf.zip(rf).forall((l, r) => valuesEqual(l, r))
+        case _ => false
 
     private def evalBlock(
         statements: List[TypedValStmt],

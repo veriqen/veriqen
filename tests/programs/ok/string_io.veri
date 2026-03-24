@@ -1,0 +1,5 @@
+fn main(): String effects [Io] {
+  val message = "hello";
+  val ignored = printString(message);
+  message + "!"
+}

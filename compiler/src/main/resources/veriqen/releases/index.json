@@ -1,0 +1,8 @@
+{
+  "schema_version": "1",
+  "kind": "release-index",
+  "resources": [
+    "/veriqen/releases/0.0.9-dev--0.1.0-dev.json",
+    "/veriqen/releases/0.1.0-dev--0.1.0-dev.json"
+  ]
+}

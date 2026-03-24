@@ -19,6 +19,7 @@ object Checker:
   def resolveTypeRefStatic(typeRef: TypeRef, typeParams: Set[String]): Type =
     typeRef.name match
       case "Int" => IntType
+      case "String" => StringType
       case "Bool" => BoolType
       case "Unit" => UnitType
       case name if typeParams.contains(name) => GenericType(name)
@@ -134,6 +135,7 @@ object Checker:
         case (other, InferType(id)) => bind(id, other, span)
         case (GenericType(a), GenericType(b)) if a == b => Right(())
         case (IntType, IntType) => Right(())
+        case (StringType, StringType) => Right(())
         case (BoolType, BoolType) => Right(())
         case (UnitType, UnitType) => Right(())
         case (NamedType(ln, la), NamedType(rn, ra)) if ln == rn && la.length == ra.length =>
@@ -264,6 +266,8 @@ object Checker:
       expr match
         case IntExpr(value, span) =>
           Right(InferResult(TypedInt(value, IntType, Set.empty, span), Set.empty, Set.empty))
+        case StringExpr(value, span) =>
+          Right(InferResult(TypedString(value, StringType, Set.empty, span), Set.empty, Set.empty))
         case BoolExpr(value, span) =>
           Right(InferResult(TypedBool(value, BoolType, Set.empty, span), Set.empty, Set.empty))
         case UnitExpr(span) =>
@@ -403,7 +407,18 @@ object Checker:
         l <- inferExpr(env, left, ctx)
         r <- inferExpr(env, right, ctx)
         resultType <- op match
-          case "+" | "-" | "*" =>
+          case "+" =>
+            (ctx.applySubst(l.expr.tpe), ctx.applySubst(r.expr.tpe)) match
+              case (IntType, IntType) =>
+                Right(IntType)
+              case (StringType, StringType) =>
+                Right(StringType)
+              case _ =>
+                for
+                  _ <- ctx.unify(l.expr.tpe, IntType, left.span)
+                  _ <- ctx.unify(r.expr.tpe, IntType, right.span)
+                yield IntType
+          case "-" | "*" =>
             for
               _ <- ctx.unify(l.expr.tpe, IntType, left.span)
               _ <- ctx.unify(r.expr.tpe, IntType, right.span)
@@ -657,6 +672,8 @@ object Checker:
       expr match
         case TypedInt(value, tpe, effects, span) =>
           TypedInt(value, ctx.applySubst(tpe), effects, span)
+        case TypedString(value, tpe, effects, span) =>
+          TypedString(value, ctx.applySubst(tpe), effects, span)
         case TypedBool(value, tpe, effects, span) =>
           TypedBool(value, ctx.applySubst(tpe), effects, span)
         case TypedUnit(tpe, effects, span) =>
@@ -712,7 +729,8 @@ object Checker:
 
   private def builtins(moduleName: String): Map[String, BuiltinSig] =
     Map(
-      "printInt" -> BuiltinSig("builtin::printInt", List(IntType), UnitType, Set("Io"))
+      "printInt" -> BuiltinSig("builtin::printInt", List(IntType), UnitType, Set("Io")),
+      "printString" -> BuiltinSig("builtin::printString", List(StringType), UnitType, Set("Io"))
     )
 
   def moduleId(moduleName: String): String = s"module::$moduleName"

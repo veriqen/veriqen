@@ -97,6 +97,7 @@ sealed trait Expr:
   def span: Span
 
 final case class IntExpr(value: Int, span: Span) extends Expr
+final case class StringExpr(value: String, span: Span) extends Expr
 final case class BoolExpr(value: Boolean, span: Span) extends Expr
 final case class UnitExpr(span: Span) extends Expr
 final case class NameExpr(name: String, span: Span) extends Expr
@@ -112,6 +113,9 @@ sealed trait Type:
 
 case object IntType extends Type:
   def render: String = "Int"
+
+case object StringType extends Type:
+  def render: String = "String"
 
 case object BoolType extends Type:
   def render: String = "Bool"
@@ -143,6 +147,16 @@ final case class TypedInt(value: Int, tpe: Type, effects: Set[String], span: Spa
     Json.obj(
       "node" -> Json.str("int"),
       "value" -> Json.num(value),
+      "type" -> Json.str(tpe.render),
+      "effects" -> Json.arr(effects.toList.sorted.map(Json.str)*),
+      "span" -> span.toJson
+    )
+
+final case class TypedString(value: String, tpe: Type, effects: Set[String], span: Span) extends TypedExpr:
+  def toJson: Json =
+    Json.obj(
+      "node" -> Json.str("string"),
+      "value" -> Json.str(value),
       "type" -> Json.str(tpe.render),
       "effects" -> Json.arr(effects.toList.sorted.map(Json.str)*),
       "span" -> span.toJson
@@ -358,6 +372,9 @@ sealed trait Value:
 
 final case class IntValue(value: Int) extends Value:
   def render: String = value.toString
+
+final case class StringValue(value: String) extends Value:
+  def render: String = value
 
 final case class BoolValue(value: Boolean) extends Value:
   def render: String = if value then "true" else "false"

@@ -48,39 +48,21 @@ object ReleaseRegistry:
     transitionFor(fromVersion, toVersion).flatMap(_.impactSummaryJson(entityId, currentVersion, targetPath))
 
   private def transitionFor(fromVersion: String, toVersion: String): Either[VeriqenError, ReleaseTransition] =
-    transitions
-      .get((fromVersion, toVersion))
-      .toRight(
-        VeriqenError(
-          "migration.unsupported-release-pair",
-          ErrorCategory.Migration,
+    transitions.flatMap { index =>
+      index
+        .get((fromVersion, toVersion))
+        .toRight(
+          VeriqenError(
+            "migration.unsupported-release-pair",
+            ErrorCategory.Migration,
             s"No seeded migration metadata exists for release pair $fromVersion -> $toVersion",
             None
           )
         )
-      .flatMap(identity)
+    }
 
-  private lazy val transitions: Map[(String, String), Either[VeriqenError, ReleaseTransition]] = Map(
-    (BootstrapSeedVersion, currentVersion) ->
-      ReleaseArtifactLoader.loadResource(s"/veriqen/releases/$BootstrapSeedVersion--$currentVersion.json"),
-    (currentVersion, currentVersion) -> Right(emptyTransition(currentVersion))
-  )
-
-  private def emptyTransition(version: String): ReleaseTransition =
-    ReleaseTransition(
-      fromVersion = version,
-      toVersion = version,
-      changes = Nil,
-      actions = Nil,
-      reviewSites = Nil,
-      validation = ValidationTemplate(
-        requiresTypecheck = false,
-        requiredTests = Nil,
-        requiredBenchmarks = Nil,
-        behaviorRegressions = Nil,
-        packageGraphChecks = Nil
-      )
-    )
+  private lazy val transitions: Either[VeriqenError, Map[(String, String), ReleaseTransition]] =
+    ReleaseArtifactLoader.loadIndex("/veriqen/releases/index.json")
 
   enum CompatibilityClass(val wireValue: String):
     case Transparent extends CompatibilityClass("transparent")
@@ -258,6 +240,10 @@ object ReleaseRegistry:
           )
           }
         }
+
+  /*
+   * Existing definitions continue below.
+   */
 
     def migrationPlanJson(targetPath: Path, toolchainVersion: String, manifest: WorkspaceManifest.State): Either[VeriqenError, Json] =
       for

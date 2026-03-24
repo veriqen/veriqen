@@ -72,6 +72,7 @@ Run commands through the repository-local launcher:
 ```bash
 ./veriqen check examples/pure_identity.veri
 ./veriqen run examples/io_main.veri
+./veriqen run examples/string_io.veri
 ./veriqen inspect examples/option_match.veri --stage entities --format json
 ./veriqen inspect workspace examples --format json
 ./veriqen query release-gate examples --from 0.0.9-dev --to 0.1.0-dev --format json
@@ -115,11 +116,15 @@ validation.
 
 Language-core note: maintenance substrate work is not the whole project. The bootstrap
 implementation now also ratchets the actual language core forward through canonical
-`fn`-based declarations and static match exhaustiveness checks for `Bool`, `Unit`, and
-enum constructor coverage.
+`fn`-based declarations, `String` literals plus `String` concatenation / `printString`,
+and static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor coverage.
 
 Migration plans now capture both workspace manifest assumptions and source-state
 fingerprints, so replay safety extends to source rewrites as well as metadata updates.
+
+Release metadata is no longer loaded from a single seeded resource alone. The bootstrap
+registry now reads an indexed release-artifact manifest, which widens the canonical path
+for adding more release pairs without hardcoding each transition in Scala.
 
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,

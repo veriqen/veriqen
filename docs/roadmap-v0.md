@@ -204,7 +204,8 @@ Exit criteria:
 Bootstrap note:
 
 The seeded `0.0.9-dev -> 0.1.0-dev` release pair now loads from a machine-readable resource
-artifact instead of a hardcoded transition definition alone.
+artifact instead of a hardcoded transition definition alone, and the bootstrap registry
+now reads release pairs through a resource index rather than a single embedded path.
 
 ### Phase 5. Ecosystem Substrate v1
 
@@ -307,7 +308,9 @@ The project already has:
 - replay-safe migration plans with workspace-state and source-state assumptions,
 - one deterministic source migration (`effect [` -> `effects [`),
 - release-pair metadata loaded from a resource artifact,
+- multiple bootstrap release pairs loaded through a release-artifact index,
 - canonical `fn`-based declarations,
+- `String` literals with `String` concatenation and `printString`,
 - and basic static exhaustiveness checks.
 
 The next step is to widen the release-artifact model while continuing to pull one bounded

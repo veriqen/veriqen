@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "kind": "release-transition",
+  "from_version": "0.1.0-dev",
+  "to_version": "0.1.0-dev",
+  "changes": [],
+  "actions": [],
+  "review_sites": [],
+  "validation": {
+    "requires_typecheck": false,
+    "required_tests": [],
+    "required_benchmarks": [],
+    "behavior_regressions": [],
+    "package_graph_checks": []
+  }
+}
