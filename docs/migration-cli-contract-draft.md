@@ -248,6 +248,8 @@ Required top-level fields:
 - `target_path`
 - `from_version`
 - `to_version`
+- `workspace_state`
+- `source_state`
 - `actions`
 - `review_sites`
 - `validation`

@@ -13,6 +13,7 @@
     "from_version",
     "to_version",
     "workspace_state",
+    "source_state",
     "actions",
     "review_sites",
     "validation",
@@ -49,6 +50,12 @@
     },
     "workspace_state": {
       "$ref": "#/$defs/workspaceState"
+    },
+    "source_state": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sourceState"
+      }
     },
     "created_at": {
       "type": "string",
@@ -151,6 +158,53 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "sourceState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "content_hash",
+        "post_action_hashes",
+        "legacy_effect_keyword_present"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "type": "string",
+          "minLength": 1
+        },
+        "post_action_hashes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/postActionHash"
+          }
+        },
+        "legacy_effect_keyword_present": {
+          "type": "boolean"
+        }
+      }
+    },
+    "postActionHash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id",
+        "content_hash"
+      ],
+      "properties": {
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

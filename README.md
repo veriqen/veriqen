@@ -90,6 +90,9 @@ The bootstrap migration loop now also includes one real deterministic source rew
 legacy `effect [` clauses can be migrated to canonical `effects [` clauses before
 validation.
 
+Migration plans now capture both workspace manifest assumptions and source-state
+fingerprints, so replay safety extends to source rewrites as well as metadata updates.
+
 ## Working thesis
 
 Modern languages are still mostly built around human maintenance loops: humans read the

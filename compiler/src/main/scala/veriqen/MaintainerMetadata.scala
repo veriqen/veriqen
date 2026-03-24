@@ -205,10 +205,11 @@ object MaintainerMetadata:
       InvariantRecord(
         id = "migration.plan-assumptions-replay-safe",
         subsystem = "migration",
-        summary = "Migration plans record workspace assumptions and reject incompatible replay with a precise mismatch.",
+        summary = "Migration plans record workspace and source-state assumptions and reject incompatible replay with a precise mismatch.",
         checkedBy = List("migration.plan", "migration.apply", "migration.validate"),
         relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
         relatedEntities = List(
+          SourceMigration.LegacyEffectKeywordEntityId,
           "workspace::toolchain-version-pin",
           "workspace::migration-policy",
           "workspace::mixed-version-policy"
@@ -273,11 +274,12 @@ object MaintainerMetadata:
       PassContractRecord(
         id = "migration.plan",
         subsystem = "migration",
-        summary = "Builds a replay-safe migration plan from release metadata and current workspace state.",
-        inputs = List("release-pair", "workspace-manifest"),
+        summary = "Builds a replay-safe migration plan from release metadata and current workspace plus source state.",
+        inputs = List("release-pair", "workspace-manifest", "workspace-sources"),
         outputs = List("migration-plan"),
         guarantees = List(
           "workspace assumptions are embedded in the plan",
+          "source fingerprints and allowed deterministic post-action hashes are embedded in the plan",
           "review-required obligations remain explicit"
         ),
         invariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),

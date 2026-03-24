@@ -90,6 +90,7 @@ It records:
 - which rules apply,
 - which changes can be applied automatically,
 - which sites require review,
+- which source and workspace assumptions the plan was built against,
 - which tests or benchmarks must be rerun,
 - and which risks remain open.
 

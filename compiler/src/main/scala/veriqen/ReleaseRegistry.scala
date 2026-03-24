@@ -339,11 +339,7 @@ object ReleaseRegistry:
           )
         )
         .flatMap { change =>
-          val resolution =
-            if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)
-            else Right(Json.nul)
-
-          resolution.map { resolutionJson =>
+          resolutionHint(change, targetPath).map { resolutionJson =>
           Json.obj(
             "schema_version" -> Json.str("1"),
             "kind" -> Json.str("entity-compatibility"),
@@ -371,7 +367,10 @@ object ReleaseRegistry:
         }
 
     def migrationPlanJson(targetPath: Path, toolchainVersion: String, manifest: WorkspaceManifest.State): Either[VeriqenError, Json] =
-      collectActionJsons(targetPath).map { actionJsons =>
+      for
+        actionJsons <- collectActionJsons(targetPath)
+        sourceState <- SourceMigration.sourceState(targetPath)
+      yield
         Json.obj(
           "schema_version" -> Json.str("1"),
           "kind" -> Json.str("migration-plan"),
@@ -381,6 +380,7 @@ object ReleaseRegistry:
           "from_version" -> Json.str(fromVersion),
           "to_version" -> Json.str(toVersion),
           "workspace_state" -> manifest.toInspectJson,
+          "source_state" -> Json.arr(sourceState.map(_.toJson)*),
           "actions" -> Json.arr(actionJsons*),
           "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
           "validation" -> validation.toJson,
@@ -390,7 +390,6 @@ object ReleaseRegistry:
             "blocked_actions" -> Json.num(actions.count(_.mode == ActionMode.Blocked))
           )
         )
-      }
 
     def migrationStatusJson(
         targetPath: Path,
@@ -529,11 +528,7 @@ object ReleaseRegistry:
           val entityRecord = MaintainerMetadata.entityRecord(entityId)
           val validationDetails = MaintainerMetadata.validationsFor(change.validationRequirements.sorted)
           val unsafeBoundaries = entityRecord.toList.flatMap(record => MaintainerMetadata.unsafeBoundariesFor(record.unsafeBoundaries))
-          val resolution =
-            if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)
-            else Right(Json.nul)
-
-          resolution.map { resolutionJson =>
+          resolutionHint(change, targetPath).map { resolutionJson =>
             Json.obj(
               "schema_version" -> Json.str("1"),
               "kind" -> Json.str("impact-summary"),
@@ -634,9 +629,13 @@ object ReleaseRegistry:
               if manifest.manualActionSatisfied(action.actionId) then "resolved" else "pending-manual"
 
         val resolution =
-          if action.layer == MigrationLayer.Manifest then
-            WorkspaceManifest.resolutionHint(action.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
-          else Json.nul
+          action.layer match
+            case MigrationLayer.Manifest =>
+              WorkspaceManifest.resolutionHint(action.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
+            case MigrationLayer.Source =>
+              SourceMigration.resolutionHint(action.entityId, Some(targetPath)).getOrElse(Json.nul)
+            case _ =>
+              Json.nul
 
         Json.obj(
           "action_id" -> Json.str(action.actionId),
@@ -683,3 +682,8 @@ object ReleaseRegistry:
     private def validationRequirementIds: List[String] =
       val base = if validation.requiresTypecheck then List("typecheck") else Nil
       base ++ validation.requiredTests ++ validation.requiredBenchmarks ++ validation.behaviorRegressions ++ validation.packageGraphChecks
+
+    private def resolutionHint(change: SemanticChange, targetPath: Option[Path]): Either[VeriqenError, Json] =
+      if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)
+      else if change.entityId == SourceMigration.LegacyEffectKeywordEntityId then SourceMigration.resolutionHint(change.entityId, targetPath)
+      else Right(Json.nul)

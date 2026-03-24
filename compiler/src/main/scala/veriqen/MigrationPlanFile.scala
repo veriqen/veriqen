@@ -5,6 +5,16 @@ import scala.jdk.CollectionConverters.*
 
 object MigrationPlanFile:
   final case class LoadedAction(actionId: String, mode: String, files: List[Path])
+  final case class LoadedPostActionHash(actionId: String, contentHash: String)
+  final case class LoadedSourceState(
+      path: Path,
+      contentHash: String,
+      postActionHashes: List[LoadedPostActionHash],
+      legacyEffectKeywordPresent: Boolean
+  ):
+    def accepts(hash: String): Boolean =
+      hash == contentHash || postActionHashes.exists(_.contentHash == hash)
+
   final case class LoadedWorkspaceState(
       manifestExists: Boolean,
       toolchainVersion: Option[String],
@@ -25,6 +35,7 @@ object MigrationPlanFile:
       fromVersion: String,
       toVersion: String,
       workspaceState: LoadedWorkspaceState,
+      sourceState: List[LoadedSourceState],
       actionIds: List[LoadedAction],
       reviewSiteIds: List[String],
       validation: LoadedValidation
@@ -70,6 +81,7 @@ object MigrationPlanFile:
       fromVersion <- stringField(root, "from_version")
       toVersion <- stringField(root, "to_version")
       workspaceState <- workspaceStateSection(root)
+      sourceState <- sourceStateSection(root)
       actions <- actionList(root)
       reviewSites <- reviewSiteList(root)
       validation <- validationSection(root)
@@ -81,6 +93,7 @@ object MigrationPlanFile:
         fromVersion = fromVersion,
         toVersion = toVersion,
         workspaceState = workspaceState,
+        sourceState = sourceState,
         actionIds = actions,
         reviewSiteIds = reviewSites,
         validation = validation
@@ -344,7 +357,7 @@ object MigrationPlanFile:
 
   private def validateCurrentState(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, WorkspaceManifest.State] =
     WorkspaceManifest.loadForTarget(targetPath).flatMap { manifest =>
-      val mismatches =
+      val workspaceMismatches =
         List(
           fieldMismatch(
             "toolchain_version",
@@ -372,14 +385,40 @@ object MigrationPlanFile:
           else None
         ).flatten
 
-      if mismatches.isEmpty then Right(manifest)
-      else
-        Left(
-          migrationError(
-            "migration.plan-mismatch",
-            s"Current workspace state no longer matches migration plan assumptions: ${mismatches.mkString("; ")}"
+      validateCurrentSourceState(plan, targetPath).flatMap { sourceMismatches =>
+        val mismatches = workspaceMismatches ++ sourceMismatches
+        if mismatches.isEmpty then Right(manifest)
+        else
+          Left(
+            migrationError(
+              "migration.plan-mismatch",
+              s"Current workspace state no longer matches migration plan assumptions: ${mismatches.mkString("; ")}"
+            )
           )
-        )
+      }
+    }
+
+  private def validateCurrentSourceState(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, List[String]] =
+    SourceMigration.sourceState(targetPath).map { currentState =>
+      val expectedByPath = plan.sourceState.map(snapshot => snapshot.path -> snapshot).toMap
+      val currentByPath = currentState.map(snapshot => snapshot.path -> snapshot).toMap
+
+      val missingFiles =
+        expectedByPath.keySet.diff(currentByPath.keySet).toList.sortBy(_.toString).map(path => s"source file missing: $path")
+      val unexpectedFiles =
+        currentByPath.keySet.diff(expectedByPath.keySet).toList.sortBy(_.toString).map(path => s"unexpected source file present: $path")
+      val changedFiles =
+        expectedByPath.toList.sortBy(_._1.toString).flatMap { case (path, expected) =>
+          currentByPath.get(path).flatMap { actual =>
+            if expected.accepts(actual.contentHash) then None
+            else
+              Some(
+                s"source file $path expected hash ${expected.contentHash} or allowed post-action hash, found ${actual.contentHash}"
+              )
+          }
+        }
+
+      missingFiles ++ unexpectedFiles ++ changedFiles
     }
 
   private def fieldMismatch(
@@ -450,6 +489,38 @@ object MigrationPlanFile:
       migrationPolicy <- optionalStringField(workspaceObj, "migration_policy")
       mixedVersionPolicy <- optionalStringField(workspaceObj, "mixed_version_policy")
     yield LoadedWorkspaceState(manifestExists, toolchainVersion, migrationPolicy, mixedVersionPolicy)
+
+  private def sourceStateSection(root: Map[String, Json]): Either[VeriqenError, List[LoadedSourceState]] =
+    arrayField(root, "source_state").flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[LoadedSourceState]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          obj <- asObject(value, "source state")
+          pathText <- stringField(obj, "path")
+          contentHash <- stringField(obj, "content_hash")
+          postActionHashes <- postActionHashesSection(obj)
+          legacyEffectKeywordPresent <- booleanField(obj, "legacy_effect_keyword_present")
+        yield
+          items :+ LoadedSourceState(
+            path = Path.of(pathText).toAbsolutePath.normalize,
+            contentHash = contentHash,
+            postActionHashes = postActionHashes,
+            legacyEffectKeywordPresent = legacyEffectKeywordPresent
+          )
+      }
+    }
+
+  private def postActionHashesSection(root: Map[String, Json]): Either[VeriqenError, List[LoadedPostActionHash]] =
+    arrayField(root, "post_action_hashes").flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[LoadedPostActionHash]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          obj <- asObject(value, "post-action hash")
+          actionId <- stringField(obj, "action_id")
+          contentHash <- stringField(obj, "content_hash")
+        yield items :+ LoadedPostActionHash(actionId, contentHash)
+      }
+    }
 
   private def reviewSiteList(root: Map[String, Json]): Either[VeriqenError, List[String]] =
     arrayField(root, "review_sites").flatMap { values =>

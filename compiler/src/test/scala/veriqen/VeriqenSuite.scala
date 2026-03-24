@@ -86,6 +86,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"requires_typecheck\":true"))
     assert(json.contains("\"blocked_actions\":1"))
     assert(json.contains("\"workspace_state\""))
+    assert(json.contains("\"source_state\""))
   }
 
   test("migrate status summarizes pending workspace obligations") {
@@ -244,6 +245,18 @@ class VeriqenSuite extends munit.FunSuite:
     assert(validateJson.contains("\"typecheck_passed\":true"))
   }
 
+  test("migrate plan records source replay hashes for legacy effect rewrite") {
+    val workspace = createLegacyEffectWorkspace()
+    val result =
+      Main.dispatch(List("migrate", "plan", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"source_state\""))
+    assert(json.contains("\"legacy_effect_keyword_present\":true"))
+    assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
+    assert(json.contains("\"post_action_hashes\""))
+  }
+
   test("migrate apply is a no-op when automatic actions were already applied") {
     val workspace = createWorkspace()
     val planFile = writePlanFile(workspace)
@@ -358,6 +371,32 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""manifest_path":"${workspace.resolve(WorkspaceManifest.FileName)}""""))
   }
 
+  test("migrate explain with target shows pending source rewrite resolution") {
+    val workspace = createLegacyEffectWorkspace()
+    val result = Main.dispatch(
+      List(
+        "migrate",
+        "explain",
+        SourceMigration.LegacyEffectKeywordEntityId,
+        "--from",
+        previousVersion,
+        "--to",
+        currentVersion,
+        "--format",
+        "json",
+        "--target",
+        workspace.toString
+      )
+    )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity-compatibility\""))
+    assert(json.contains("\"resolution\":{\"kind\":\"source-rewrite\""))
+    assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
+    assert(json.contains(workspace.resolve("legacy_io.veri").toString))
+    assert(json.contains("\"status\":\"pending\""))
+  }
+
   test("migrate status reflects resolved manifest obligations") {
     val workspace = createWorkspace()
     val planFile = writePlanFile(workspace)
@@ -415,6 +454,32 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("review::workspace::migration-policy"))
   }
 
+  test("query impact summarizes source rewrite targets for syntax entity") {
+    val workspace = createLegacyEffectWorkspace()
+    val result =
+      Main.dispatch(
+        List(
+          "query",
+          "impact",
+          SourceMigration.LegacyEffectKeywordEntityId,
+          "--from",
+          previousVersion,
+          "--to",
+          currentVersion,
+          "--format",
+          "json",
+          "--target",
+          workspace.toString
+        )
+      )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"entity_id\":\"syntax::effect-clause-keyword\""))
+    assert(json.contains("\"resolution\":{\"kind\":\"source-rewrite\""))
+    assert(json.contains(workspace.resolve("legacy_io.veri").toString))
+    assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
+  }
+
   test("query release-gate reports ready after manifest obligations are resolved") {
     val workspace = createWorkspace()
     val planFile = writePlanFile(workspace)
@@ -460,6 +525,29 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.plan-mismatch"))
     assert(error.contains("toolchain_version"))
+  }
+
+  test("migrate validate rejects unexpected source drift outside allowed rewrite hashes") {
+    val workspace = createLegacyEffectWorkspace()
+    val planFile = writePlanFile(workspace)
+    Files.writeString(
+      workspace.resolve("legacy_io.veri"),
+      """def main(): Int effects [Io] = {
+        |  val answer = 99;
+        |  val ignored = printInt(answer);
+        |  answer
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(
+      List("migrate", "validate", workspace.toString, "--plan", planFile.toString, "--format", "json")
+    )
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.plan-mismatch"))
+    assert(error.contains("source file"))
+    assert(error.contains("legacy_io.veri"))
   }
 
   private def writePlanFile(target: Path): Path =

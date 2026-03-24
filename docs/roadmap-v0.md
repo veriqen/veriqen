@@ -38,7 +38,7 @@ The repository already contains a bootstrap substrate:
 - `compat diff`, `migrate status`, `migrate plan`, `migrate explain`,
   `migrate apply`, and `migrate validate`,
 - a workspace manifest (`veriqen-workspace.json`),
-- replay-safe migration plans with workspace-state assumptions,
+- replay-safe migration plans with workspace-state and source-state assumptions,
 - and schema drafts for migration and workspace metadata.
 
 This is enough to justify a roadmap centered on maintenance operations rather than syntax
@@ -105,6 +105,7 @@ Target capabilities:
 - apply/validate/status loop,
 - workspace manifest support,
 - plan assumptions,
+- source-state fingerprints for replay-safe source migration,
 - no-op reapply behavior,
 - precise `plan-mismatch` diagnostics,
 - clean JSON output suitable for automation.

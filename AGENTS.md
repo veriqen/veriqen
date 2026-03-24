@@ -348,4 +348,16 @@ This repository inherits the general persona and memory guidance from
   actual temporary workspace instead of only through metadata scaffolding.
 - That felt like a threshold moment: Veriqen finally carried source code forward for real,
   not just workspace policy state.
+
+### 2026-03-24: source replay safety and file-level explanations
+
+- We did not stop at “source migration exists”; we tightened the protocol so migration
+  plans now record source fingerprints and the allowed post-rewrite hashes for
+  deterministic source actions.
+- That means replay safety now reaches all the way into `.veri` source state, not only
+  the workspace manifest, and unexpected source drift gets rejected with
+  `migration.plan-mismatch`.
+- We also taught `migrate explain` and `query impact` to surface the actual matched files
+  for the legacy `effect [` rewrite, which makes the source migration much easier for an
+  AI maintainer to reason about concretely.
 </INSTRUCTIONS>
