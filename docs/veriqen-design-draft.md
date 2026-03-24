@@ -8,8 +8,9 @@ post-human-maintenance era.
 Its core hypothesis is:
 
 > The limiting factor for future language longevity is not only expressive power or raw
-> runtime performance, but whether the language can be evolved, repaired, optimized, and
-> migrated by machine agents without losing semantic integrity.
+> runtime performance, compile latency, or expressive power, but whether the language can
+> be evolved, repaired, optimized, and migrated by machine agents without losing semantic
+> integrity.
 
 This pushes the design away from "syntax first" and toward "maintainability of meaning".
 
@@ -20,15 +21,21 @@ This pushes the design away from "syntax first" and toward "maintainability of m
 1. **Semantic stability under automated change**
    AI-maintained changes should be forced to preserve meaning, safety, and declared
    compatibility boundaries.
-2. **Native-code compilation**
-   `Veriqen` should be able to produce efficient native artifacts for practical systems work.
-3. **Machine-readable specification**
+2. **Fast compilation**
+   `Veriqen` should preserve a short edit-build-check loop. If the toolchain becomes slow
+   to compile ordinary programs, it will lose one of the most practical reasons to adopt
+   it over languages with faster feedback cycles.
+3. **Practical execution speed**
+   `Veriqen` should be able to produce efficient native artifacts for real systems work.
+   A GC is acceptable if it improves ergonomics or implementation simplicity, but runtime
+   design cannot ignore steady-state performance.
+4. **Machine-readable specification**
    The core semantics should exist in a form that automated agents can inspect and reason
    over directly.
-4. **Deterministic acceptance pipeline**
+5. **Deterministic acceptance pipeline**
    Model output may be probabilistic, but accepted builds, proofs, and release artifacts
    must be reproducible.
-5. **Migration-centered evolution**
+6. **Migration-centered evolution**
    The language should evolve by verified translation of programs across versions, not by
    abandoning older code.
 
@@ -116,6 +123,16 @@ This layer acts as a constitutional boundary:
 A production compiler lowers the typed core IR to native code. The implementation may use
 unsafe techniques internally where necessary, but each unsafe boundary must be explicit,
 scoped, and testable.
+
+Performance constraints apply here in two directions:
+
+- compilation must stay fast enough that ordinary maintenance and development loops do not
+  become materially worse than Go-style feedback cycles,
+- and execution must remain fast enough for the language to be credible in systems and
+  tooling workloads.
+
+This means `Veriqen` should not treat GC avoidance as a religion, but it also should not
+accept architectures that make compilation sluggish by default.
 
 ### 4.5 Verifier and regression system
 

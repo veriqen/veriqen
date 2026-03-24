@@ -8,7 +8,8 @@ final case class Compilation(
     module: Module,
     checked: CheckedModule,
     allModules: List[Module],
-    allChecked: List[CheckedModule]
+    allChecked: List[CheckedModule],
+    modulePaths: Map[String, Path]
 )
 
 object Driver:
@@ -34,7 +35,8 @@ object Driver:
       rootLoaded.module,
       rootChecked,
       loaded.values.toList.map(_.module).sortBy(_.name),
-      checkedModules.sortBy(_.module.name)
+      checkedModules.sortBy(_.module.name),
+      loaded.values.map(loadedModule => loadedModule.module.name -> loadedModule.path).toMap
     )
 
   private final case class LoadedModule(path: Path, source: String, module: Module)

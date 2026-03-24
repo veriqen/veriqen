@@ -120,6 +120,18 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(""""module":"helper""""))
   }
 
+  test("inspect modules exposes the loaded import graph") {
+    val workspace = createImportedEnumWorkspace()
+    val result = Main.dispatch(List("inspect", workspace.resolve("main.veri").toString, "--stage", "modules", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"stage\":\"modules\""))
+    assert(json.contains(""""root":"main""""))
+    assert(json.contains(""""name":"main""""))
+    assert(json.contains(""""name":"helper""""))
+    assert(json.contains(""""uses":["helper"]"""))
+  }
+
   test("inspect effects shows declared and inferred sets") {
     val result = Main.dispatch(List("inspect", ok("io_main").toString, "--stage", "effects", "--format", "json"))
     assert(result.isRight)

@@ -9,6 +9,10 @@ That means the language, compiler, standard library, verifier, migration tools, 
 governance model are designed so that automated agents can evolve the system without
 silently breaking its meaning or ecosystem.
 
+That does **not** relax ordinary engineering constraints. Long-term `Veriqen` still needs
+fast compilation and practical execution speed. A GC is acceptable; losing the feedback
+loop to slow compilation is not.
+
 ## Status
 
 This repository currently contains an early design draft.
@@ -78,6 +82,7 @@ Run commands through the repository-local launcher:
 ./veriqen run examples/string_io.veri
 ./veriqen run examples/use_main.veri
 ./veriqen run examples/use_option_main.veri
+./veriqen inspect examples/use_option_main.veri --stage modules --format json
 ./veriqen inspect examples/option_match.veri --stage entities --format json
 ./veriqen inspect workspace examples --format json
 ./veriqen query release-pair --from 0.0.9-dev --to 0.1.0-dev --format json
@@ -130,7 +135,8 @@ minimal multi-file module loading through explicit sibling `use` declarations.
 
 Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
 slice intentionally keeps module loading direct and explicit: no wildcard imports, no
-aliasing, and no package search yet.
+aliasing, and no package search yet. `inspect --stage modules` now exposes the loaded
+module graph as machine-readable JSON.
 
 Migration plans now capture both workspace manifest assumptions and source-state
 fingerprints, so replay safety extends to source rewrites as well as metadata updates.

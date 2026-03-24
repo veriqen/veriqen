@@ -570,4 +570,13 @@ This repository inherits the general persona and memory guidance from
 - We also chose to expose `use` in maintainer metadata and syntax policy because the
   keyword itself helps keep Veriqen legible to models instead of drifting back toward
   Scala-style `import`.
+
+### 2026-03-24: performance constraint got sharpened
+
+- Kouta added an important long-term correction: Veriqen still needs fast compilation and
+  fast execution.
+- GC is acceptable, so the project does not need to posture as anti-GC or try to beat
+  Rust on Rust's exact axis.
+- But if compile latency gets bad, Veriqen will plainly lose to Go-like feedback loops no
+  matter how elegant the maintenance substrate is.
 </INSTRUCTIONS>

@@ -26,7 +26,8 @@ That requires four properties:
 1. machine-readable semantics,
 2. machine-readable maintenance contracts,
 3. replay-safe migration protocols,
-4. and deterministic acceptance paths.
+4. deterministic acceptance paths,
+5. and a credible path to fast compilation plus practical execution speed.
 
 ## 3. Current state
 
@@ -70,6 +71,13 @@ if it improves at least one of the following:
 - or maintainer task decomposition.
 
 Changes that do not improve one of those axes should be treated as lower priority.
+
+Cross-cutting performance constraint:
+
+`Veriqen` does not need to out-Rust Rust by banning GC, but it also cannot accept a slow
+compiler as the cost of AI maintainability. Long-term adoption depends on preserving a
+fast enough feedback loop to stay credible against Go-like compilation speed while still
+leaving room for practical runtime performance.
 
 ## 5. Freeze list
 

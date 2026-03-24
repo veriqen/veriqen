@@ -18,6 +18,25 @@ object Inspector:
       "data" -> moduleToJson(module)
     )
 
+  def inspectModules(rootModule: Module, allModules: List[Module], modulePaths: Map[String, java.nio.file.Path]): Json =
+    Json.obj(
+      "status" -> Json.str("ok"),
+      "module" -> Json.str(rootModule.name),
+      "stage" -> Json.str("modules"),
+      "data" -> Json.obj(
+        "root" -> Json.str(rootModule.name),
+        "modules" -> Json.arr(
+          allModules.sortBy(_.name).map { module =>
+            Json.obj(
+              "name" -> Json.str(module.name),
+              "path" -> Json.str(modulePaths.get(module.name).map(_.toString).getOrElse("")),
+              "uses" -> Json.arr(module.uses.map(useDecl => Json.str(useDecl.moduleName))*)
+            )
+          }*
+        )
+      )
+    )
+
   def inspectCore(checked: CheckedModule): Json =
     Json.obj(
       "status" -> Json.str("ok"),
