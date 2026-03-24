@@ -44,6 +44,18 @@ The repository already contains a bootstrap substrate:
 This is enough to justify a roadmap centered on maintenance operations rather than syntax
 growth.
 
+Language-core note:
+
+That priority does **not** mean delaying the language implementation indefinitely.
+The project should keep ratcheting the real language core forward while the maintenance
+substrate matures.
+
+Bootstrap ratchets already in place now include:
+
+- canonical brace-bodied `def` syntax,
+- and static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor
+  coverage.
+
 ## 4. Decision rule
 
 Until the maintenance substrate is materially stronger, new work should be prioritized only
@@ -236,33 +248,71 @@ Exit criteria:
 - a bounded class of maintenance tasks can be delegated end-to-end to an AI maintainer
   using the canonical Veriqen interfaces.
 
-## 7. Immediate milestone
+## 7. Language-Core Ratchet and Self-Hosting Wedge
 
-The next concrete milestone should be **Phase 2: Maintainer API v1**.
+Maintenance economics remains the primary proof target, but Veriqen also needs a clear
+path toward becoming implemented in Veriqen itself.
 
-That milestone should start with three narrow deliverables:
+That path should begin **before** the full ecosystem substrate is complete.
 
-1. a release-gate query surface,
-2. explicit invariant/pass metadata for core subsystems,
-3. a small change-impact API that returns affected entities, required validations, and
-   required migrations.
+Guiding rules:
+
+- every major maintenance milestone should carry at least one real language-core ratchet,
+- self-hosting should start with bounded, non-critical tooling rather than a big-bang
+  compiler rewrite,
+- and syntax churn should still be constrained by migration discipline.
+
+Near-term language-core ratchets:
+
+1. stabilize canonical surface forms such as brace-bodied `def`,
+2. deepen static checking with exhaustiveness and other semantic checks,
+3. add the minimum module/import and diagnostic structure needed for larger codebases.
+
+Self-hosting wedge:
+
+After Phase 4 has a credible release-artifact model, the project should begin rewriting a
+bounded subset of tooling in Veriqen itself, for example:
+
+- source-formatting or lint-style tooling,
+- release-artifact validators,
+- migration-rule helpers,
+- or maintainer-query renderers.
+
+Only after those pieces are stable should the project start pulling larger compiler
+subsystems across the bootstrap boundary.
+
+This keeps the project from drifting into "ecosystem-only" work while still respecting the
+need for a stable constitutional and migration substrate first.
+
+## 8. Immediate milestone
+
+The next concrete milestone should be **Phase 4 hardening plus the next language-core
+ratchet**.
+
+That milestone should focus on four narrow deliverables:
+
+1. extend release artifacts beyond the single bootstrap pair,
+2. stabilize the release-artifact loader and registry contract as canonical metadata,
+3. keep brace-bodied `def` as the canonical surface in examples and docs,
+4. and deepen static checking with the next small semantic ratchet after basic
+   exhaustiveness.
 
 Bootstrap note:
 
-The first version of those three deliverables now exists through:
+The project already has:
 
-- `query release-gate`,
-- `query entity`,
-- `query pass-contract`,
-- `query validation`,
-- `query invariant`,
-- `query unsafe-boundary`,
-- and `query impact`.
+- maintainer queries for release gates, entities, validations, invariants, unsafe
+  boundaries, and impact,
+- replay-safe migration plans with workspace-state and source-state assumptions,
+- one deterministic source migration (`effect [` -> `effects [`),
+- release-pair metadata loaded from a resource artifact,
+- canonical brace-bodied `def` syntax,
+- and basic static exhaustiveness checks.
 
-The next step is to deepen these surfaces by attaching richer validation and boundary
-detail, then stabilizing them as the canonical maintainer protocol.
+The next step is to widen the release-artifact model while continuing to pull one bounded
+piece of real language implementation forward at a time.
 
-## 8. Sequencing constraints
+## 9. Sequencing constraints
 
 Before Phase 2 and Phase 3 have credible implementations, the project should avoid
 significant investment in:
@@ -274,7 +324,7 @@ significant investment in:
 
 Those may become important later, but they are not the current proof target.
 
-## 9. Success criteria for the roadmap itself
+## 10. Success criteria for the roadmap itself
 
 This roadmap is useful only if it keeps the project honest about what is being proven.
 

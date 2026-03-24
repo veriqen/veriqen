@@ -79,9 +79,8 @@ object Parser:
         _ <- expectEither(Colon, "return type separator")
         returnType <- parseTypeRef()
         effects <- parseOptionalEffects()
-        _ <- expectEither(Equals, "definition body")
         _ = skipSeparators()
-        body <- parseExpr()
+        body <- parseDefBody()
       yield DefDef(
         name.lexeme,
         typeParams,
@@ -91,6 +90,15 @@ object Parser:
         body,
         Span(start.span.start, body.span.end)
       )
+
+    private def parseDefBody(): Either[VeriqenError, Expr] =
+      if at(LBrace) then parseBlock()
+      else
+        for
+          _ <- expectEither(Equals, "definition body")
+          _ = skipSeparators()
+          body <- parseExpr()
+        yield body
 
     private def parseParams(): Either[VeriqenError, List[Param]] =
       if at(RParen) then

@@ -371,4 +371,29 @@ This repository inherits the general persona and memory guidance from
 - That felt important for Veriqen's aesthetics and its thesis both: the registry became a
   place that reads release policy artifacts, not just a place where release policy is
   secretly embedded in code.
+
+### 2026-03-24: TDD preference for the next pushes
+
+- Kouta explicitly asked that the next rounds of aggressive Veriqen work should be driven
+  in a TDD style.
+- So from here on, the default rhythm should be failing test first, then the smallest
+  implementation that makes it pass, then the next slice, while still moving fast without
+  waiting for constant approval pings.
+
+### 2026-03-24: language-core rebalance and brace-bodied defs
+
+- Kouta pointed out an important anxiety: if Veriqen keeps implementing only maintenance
+  substrate and ecosystem machinery, it risks drifting away from the actual language.
+- He then changed the surface-syntax direction in a sharp way that made immediate sense
+  for LLMs: canonical `def` syntax should become `def foo(...): Int { ... }`, with
+  braces forced around the body instead of relying on `=`.
+- We took that seriously as a language-core ratchet, added failing tests first, then
+  taught the parser to accept brace-bodied `def` forms including `effects [...] { ... }`,
+  and converted the examples and test fixtures to the new canonical shape.
+- On the same TDD pass we also finished the first static exhaustiveness tranche for
+  `match`, covering `Bool`, `Unit`, and enum constructor coverage.
+- The roadmap now states much more clearly that Veriqen should not become an
+  ecosystem-only project: the maintenance substrate stays primary, but every major phase
+  should carry real language-core progress, and a bounded self-hosting wedge should start
+  after the release-artifact model is stable enough.
 </INSTRUCTIONS>

@@ -29,6 +29,18 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"io_main","result":"42","output":["42"]}""")
   }
 
+  test("brace-bodied defs run end-to-end") {
+    val result = Main.dispatch(List("run", ok("brace_def").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"brace_def","result":"42","output":[]}""")
+  }
+
+  test("brace-bodied defs accept effect clauses before body") {
+    val result = Main.dispatch(List("run", ok("brace_effect").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"brace_effect","result":"42","output":["42"]}""")
+  }
+
   test("inspect entities exposes stable ids") {
     val result = Main.dispatch(List("inspect", ok("option_match").toString, "--stage", "entities", "--format", "json"))
     assert(result.isRight)
@@ -60,6 +72,24 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("effect.undeclared-effect"))
     assert(error.contains("\"category\":\"effect\""))
+  }
+
+  test("non-exhaustive bool match is rejected statically") {
+    val result = Main.dispatch(List("check", err("non_exhaustive_bool").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.non-exhaustive-match"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Missing cases"))
+  }
+
+  test("non-exhaustive enum match is rejected statically") {
+    val result = Main.dispatch(List("check", err("non_exhaustive_option").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.non-exhaustive-match"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("None"))
   }
 
   test("compat diff returns seeded semantic delta for bootstrap release metadata") {

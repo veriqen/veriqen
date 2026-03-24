@@ -1,0 +1,9 @@
+def flagToInt(flag: Bool): Int {
+  flag match {
+    case true => 1
+  }
+}
+
+def main(): Int {
+  flagToInt(false)
+}

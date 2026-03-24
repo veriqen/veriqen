@@ -1,4 +1,4 @@
-def main(): Int = {
+def main(): Int {
   val answer = 41 + 1;
   val ignored = printInt(answer);
   answer

@@ -470,6 +470,7 @@ object Checker:
       for
         scrutineeResult <- inferExpr(env, scrutinee, ctx)
         result <- inferMatchCases(env, scrutineeResult, cases, ctx)
+        _ <- ensureExhaustiveMatch(scrutineeResult.expr.tpe, result.typedCases, span, ctx)
       yield
         val effects = scrutineeResult.effects ++ result.effects
         InferResult(
@@ -530,6 +531,69 @@ object Checker:
             callees
           )
         )
+
+    private def ensureExhaustiveMatch(
+        scrutineeType: Type,
+        typedCases: List[TypedMatchCase],
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, Unit] =
+      val normalizedType = ctx.applySubst(scrutineeType)
+      val patterns = typedCases.map(_.pattern)
+      val missing = missingTopLevelCases(normalizedType, patterns)
+      if missing.isEmpty then Right(())
+      else
+        Left(
+          VeriqenError(
+            "type.non-exhaustive-match",
+            ErrorCategory.Type,
+            s"Non-exhaustive match. Missing cases: ${missing.mkString(", ")}",
+            Some(span)
+          )
+        )
+
+    private def missingTopLevelCases(scrutineeType: Type, patterns: List[TypedPattern]): List[String] =
+      if patterns.exists(isTopLevelCatchAllPattern) then Nil
+      else
+        scrutineeType match
+          case BoolType =>
+            List("true", "false").filterNot(value => patterns.exists(matchesBoolLiteral(_, value)))
+          case UnitType =>
+            if patterns.exists(matchesUnitLiteral) then Nil else List("()")
+          case NamedType(enumName, _) =>
+            signatures.enums.get(enumName) match
+              case Some(enumInfo) =>
+                val coveredConstructors =
+                  patterns.collect {
+                    case TypedConstructorPattern(name, args, _) if args.forall(isFieldIrrefutablePattern) => name
+                  }.toSet
+                enumInfo.cases.keys.toList.sorted.filterNot(coveredConstructors.contains)
+              case None =>
+                Nil
+          case _ =>
+            Nil
+
+    private def isTopLevelCatchAllPattern(pattern: TypedPattern): Boolean =
+      pattern match
+        case _: TypedWildcardPattern => true
+        case _: TypedNamePattern => true
+        case _ => false
+
+    private def isFieldIrrefutablePattern(pattern: TypedPattern): Boolean =
+      pattern match
+        case _: TypedWildcardPattern => true
+        case _: TypedNamePattern => true
+        case _ => false
+
+    private def matchesBoolLiteral(pattern: TypedPattern, value: String): Boolean =
+      pattern match
+        case TypedLiteralPattern("bool", literal, _) if literal == value => true
+        case _ => false
+
+    private def matchesUnitLiteral(pattern: TypedPattern): Boolean =
+      pattern match
+        case TypedLiteralPattern("unit", _, _) => true
+        case _ => false
 
     private def inferPattern(
         env: Env,

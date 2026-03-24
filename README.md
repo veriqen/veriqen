@@ -15,6 +15,17 @@ This repository currently contains an early design draft.
 
 Source files are expected to use the `.veri` extension.
 
+The canonical bootstrap surface now prefers brace-bodied function definitions:
+
+```veri
+def main(): Int {
+  42
+}
+```
+
+The legacy `def ... = expr` form is still accepted during bootstrap compatibility work,
+but it is no longer the preferred surface shape.
+
 The bootstrap implementation now includes an sbt-based Scala 3 checker/interpreter,
 example `.veri` programs, a JSON-first `inspect` CLI, seeded migration/query metadata,
 and a `/spec` formal skeleton.
@@ -92,6 +103,11 @@ manifest before rerunning `migrate validate`.
 The bootstrap migration loop now also includes one real deterministic source rewrite:
 legacy `effect [` clauses can be migrated to canonical `effects [` clauses before
 validation.
+
+Language-core note: maintenance substrate work is not the whole project. The bootstrap
+implementation now also ratchets the actual language core forward through canonical
+brace-bodied `def` syntax and static match exhaustiveness checks for `Bool`, `Unit`, and
+enum constructor coverage.
 
 Migration plans now capture both workspace manifest assumptions and source-state
 fingerprints, so replay safety extends to source rewrites as well as metadata updates.
