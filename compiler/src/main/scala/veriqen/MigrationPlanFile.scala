@@ -5,6 +5,12 @@ import scala.jdk.CollectionConverters.*
 
 object MigrationPlanFile:
   final case class LoadedAction(actionId: String, mode: String)
+  final case class LoadedWorkspaceState(
+      manifestExists: Boolean,
+      toolchainVersion: Option[String],
+      migrationPolicy: Option[String],
+      mixedVersionPolicy: Option[String]
+  )
   final case class LoadedValidation(
       requiresTypecheck: Boolean,
       requiredTests: List[String],
@@ -18,6 +24,7 @@ object MigrationPlanFile:
       targetPath: Path,
       fromVersion: String,
       toVersion: String,
+      workspaceState: LoadedWorkspaceState,
       actionIds: List[LoadedAction],
       reviewSiteIds: List[String],
       validation: LoadedValidation
@@ -41,6 +48,7 @@ object MigrationPlanFile:
   final case class ApplyOutcome(
       manifest: WorkspaceManifest.State,
       appliedActions: List[String],
+      noOp: Boolean,
       skippedActions: List[String],
       reviewSitesRemaining: List[String]
   )
@@ -58,6 +66,7 @@ object MigrationPlanFile:
       targetPathText <- stringField(root, "target_path")
       fromVersion <- stringField(root, "from_version")
       toVersion <- stringField(root, "to_version")
+      workspaceState <- workspaceStateSection(root)
       actions <- actionList(root)
       reviewSites <- reviewSiteList(root)
       validation <- validationSection(root)
@@ -68,6 +77,7 @@ object MigrationPlanFile:
         targetPath = Path.of(targetPathText).toAbsolutePath.normalize,
         fromVersion = fromVersion,
         toVersion = toVersion,
+        workspaceState = workspaceState,
         actionIds = actions,
         reviewSiteIds = reviewSites,
         validation = validation
@@ -92,7 +102,8 @@ object MigrationPlanFile:
     applyPlan(plan, targetPath).map { outcome =>
       val validation = pendingValidation(plan, outcome.manifest, outcome.reviewSitesRemaining, outcome.skippedActions)
       val status =
-        if outcome.skippedActions.nonEmpty || outcome.reviewSitesRemaining.nonEmpty || validation.failedChecks.nonEmpty then "partial"
+        if outcome.noOp then "noop"
+        else if outcome.skippedActions.nonEmpty || outcome.reviewSitesRemaining.nonEmpty || validation.failedChecks.nonEmpty then "partial"
         else "applied"
 
       Json.obj(
@@ -109,23 +120,14 @@ object MigrationPlanFile:
         "review_sites_remaining" -> Json.arr(outcome.reviewSitesRemaining.map(Json.str)*),
         "validation_results" -> validation.toJson,
         "diagnostics" -> Json.arr(
-          Json.obj(
-            "code" -> Json.str("migration.validation-pending"),
-            "category" -> Json.str("migration"),
-            "message" -> Json.str("Migration actions were applied to the workspace manifest, but validation has not been executed yet.")
-          ),
-          Json.obj(
-            "code" -> Json.str("migration.manifest-updated"),
-            "category" -> Json.str("migration"),
-            "message" -> Json.str(s"Workspace manifest updated at '${outcome.manifest.manifestPath}'.")
-          )
+          diagnosticsForApply(outcome)*
         )
       )
     }
 
   def validateReport(plan: LoadedPlan, targetPath: Path, strict: Boolean): Either[VeriqenError, Json] =
     for
-      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+      manifest <- validateCurrentState(plan, targetPath)
     yield
       val reviewSitesRemaining = unresolvedReviewSites(plan, manifest)
       val skippedActions = unresolvedManualActions(plan, manifest)
@@ -167,13 +169,17 @@ object MigrationPlanFile:
 
   private def applyPlan(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, ApplyOutcome] =
     for
-      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+      manifest <- validateCurrentState(plan, targetPath)
+      newlyAppliedActions = pendingAutomaticActions(plan, manifest)
       updatedManifest <- applyAutomaticActions(plan, manifest)
-      writtenManifest <- WorkspaceManifest.write(updatedManifest)
+      writtenManifest <-
+        if newlyAppliedActions.nonEmpty then WorkspaceManifest.write(updatedManifest)
+        else Right(updatedManifest)
     yield
       ApplyOutcome(
         manifest = writtenManifest,
-        appliedActions = resolvedAutomaticActions(plan, writtenManifest),
+        appliedActions = newlyAppliedActions,
+        noOp = newlyAppliedActions.isEmpty,
         skippedActions = unresolvedManualActions(plan, writtenManifest),
         reviewSitesRemaining = unresolvedReviewSites(plan, writtenManifest)
       )
@@ -203,6 +209,12 @@ object MigrationPlanFile:
     plan.actionIds
       .filter(_.mode == "automatic")
       .filter(action => manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
+      .map(_.actionId)
+
+  private def pendingAutomaticActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
+    plan.actionIds
+      .filter(_.mode == "automatic")
+      .filterNot(action => manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
       .map(_.actionId)
 
   private def unresolvedManualActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
@@ -262,6 +274,82 @@ object MigrationPlanFile:
         ).flatten
     )
 
+  private def diagnosticsForApply(outcome: ApplyOutcome): List[Json] =
+    val progressDiagnostic =
+      if outcome.noOp then
+        Json.obj(
+          "code" -> Json.str("migration.noop"),
+          "category" -> Json.str("migration"),
+          "message" -> Json.str("Migration apply made no workspace changes because all automatic actions were already satisfied.")
+        )
+      else
+        Json.obj(
+          "code" -> Json.str("migration.manifest-updated"),
+          "category" -> Json.str("migration"),
+          "message" -> Json.str(s"Workspace manifest updated at '${outcome.manifest.manifestPath}'.")
+        )
+
+    List(
+      Json.obj(
+        "code" -> Json.str("migration.validation-pending"),
+        "category" -> Json.str("migration"),
+        "message" -> Json.str("Migration apply completed, but validation has not been executed yet.")
+      ),
+      progressDiagnostic
+    )
+
+  private def validateCurrentState(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, WorkspaceManifest.State] =
+    WorkspaceManifest.loadForTarget(targetPath).flatMap { manifest =>
+      val mismatches =
+        List(
+          fieldMismatch(
+            "toolchain_version",
+            plan.workspaceState.toolchainVersion,
+            manifest.toolchainVersion,
+            manifest.toolchainVersion == plan.workspaceState.toolchainVersion ||
+              manifest.toolchainVersion.contains(plan.toVersion) && plan.actionIds.exists(_.actionId == "action::workspace::set-toolchain-version")
+          ),
+          fieldMismatch(
+            "migration_policy",
+            plan.workspaceState.migrationPolicy,
+            manifest.migrationPolicy,
+            manifest.migrationPolicy == plan.workspaceState.migrationPolicy ||
+              manifest.migrationPolicy.nonEmpty && plan.reviewSiteIds.contains("review::workspace::migration-policy")
+          ),
+          fieldMismatch(
+            "mixed_version_policy",
+            plan.workspaceState.mixedVersionPolicy,
+            manifest.mixedVersionPolicy,
+            manifest.mixedVersionPolicy == plan.workspaceState.mixedVersionPolicy ||
+              manifest.mixedVersionPolicy.nonEmpty && plan.actionIds.exists(_.actionId == "action::workspace::set-mixed-version-policy")
+          ),
+          if plan.workspaceState.manifestExists && !Files.exists(manifest.manifestPath) then
+            Some("workspace manifest expected by plan is missing")
+          else None
+        ).flatten
+
+      if mismatches.isEmpty then Right(manifest)
+      else
+        Left(
+          migrationError(
+            "migration.plan-mismatch",
+            s"Current workspace state no longer matches migration plan assumptions: ${mismatches.mkString("; ")}"
+          )
+        )
+    }
+
+  private def fieldMismatch(
+      field: String,
+      expected: Option[String],
+      actual: Option[String],
+      accepted: Boolean
+  ): Option[String] =
+    if accepted then None
+    else Some(s"$field expected ${renderField(expected)} but found ${renderField(actual)}")
+
+  private def renderField(value: Option[String]): String =
+    value.getOrElse("null")
+
   private def compileAllVeri(targetPath: Path): Either[VeriqenError, Unit] =
     val files =
       if Files.isDirectory(targetPath) then
@@ -288,6 +376,16 @@ object MigrationPlanFile:
         yield items :+ LoadedAction(actionId, mode)
       }
     }
+
+  private def workspaceStateSection(root: Map[String, Json]): Either[VeriqenError, LoadedWorkspaceState] =
+    for
+      workspaceJson <- field(root, "workspace_state")
+      workspaceObj <- asObject(workspaceJson, "workspace state")
+      manifestExists <- booleanField(workspaceObj, "exists")
+      toolchainVersion <- optionalStringField(workspaceObj, "toolchain_version")
+      migrationPolicy <- optionalStringField(workspaceObj, "migration_policy")
+      mixedVersionPolicy <- optionalStringField(workspaceObj, "mixed_version_policy")
+    yield LoadedWorkspaceState(manifestExists, toolchainVersion, migrationPolicy, mixedVersionPolicy)
 
   private def reviewSiteList(root: Map[String, Json]): Either[VeriqenError, List[String]] =
     arrayField(root, "review_sites").flatMap { values =>
@@ -335,6 +433,12 @@ object MigrationPlanFile:
       case Json.JBool(value) => Right(value)
       case _ => Left(migrationError("migration.plan-type-mismatch", s"Field '$key' must be a boolean"))
     }
+
+  private def optionalStringField(root: Map[String, Json], key: String): Either[VeriqenError, Option[String]] =
+    root.get(key) match
+      case None | Some(Json.JNull) => Right(None)
+      case Some(Json.JStr(value)) => Right(Some(value))
+      case Some(_) => Left(migrationError("migration.plan-type-mismatch", s"Field '$key' must be a string or null"))
 
   private def arrayField(root: Map[String, Json], key: String): Either[VeriqenError, List[Json]] =
     field(root, key).flatMap {

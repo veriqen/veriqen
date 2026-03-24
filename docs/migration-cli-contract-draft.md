@@ -378,6 +378,7 @@ The CLI should make repeated automation safe enough for CI and AI-maintainer loo
 Required properties:
 
 - a plan should carry a stable `plan_id`,
+- a plan should describe the workspace state it assumed when generated,
 - `migrate apply` should be idempotent where feasible,
 - reapplying a fully applied plan should yield either a no-op report or a precise mismatch,
 - `migrate validate` should not mutate project state.

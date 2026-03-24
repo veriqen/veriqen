@@ -11,7 +11,10 @@ object ReleaseRegistry:
     transitionFor(fromVersion, toVersion).map(_.semanticDeltaJson(currentVersion))
 
   def migrationPlan(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
-    transitionFor(fromVersion, toVersion).map(_.migrationPlanJson(targetPath, currentVersion))
+    for
+      transition <- transitionFor(fromVersion, toVersion)
+      manifest <- WorkspaceManifest.loadForTarget(targetPath)
+    yield transition.migrationPlanJson(targetPath, currentVersion, manifest)
 
   def migrationStatus(targetPath: Path, fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     for
@@ -327,7 +330,7 @@ object ReleaseRegistry:
           }
         }
 
-    def migrationPlanJson(targetPath: Path, toolchainVersion: String): Json =
+    def migrationPlanJson(targetPath: Path, toolchainVersion: String, manifest: WorkspaceManifest.State): Json =
       Json.obj(
         "schema_version" -> Json.str("1"),
         "kind" -> Json.str("migration-plan"),
@@ -336,6 +339,7 @@ object ReleaseRegistry:
         "target_path" -> Json.str(targetPath.toString),
         "from_version" -> Json.str(fromVersion),
         "to_version" -> Json.str(toVersion),
+        "workspace_state" -> manifest.toInspectJson,
         "actions" -> Json.arr(actions.map(action => action.toJson(actionFiles(targetPath, action)))*),
         "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
         "validation" -> validation.toJson,

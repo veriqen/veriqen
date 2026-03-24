@@ -10,4 +10,4 @@ for ARG in "$@"; do
   COMMAND+=" \"${ESCAPED}\""
 done
 
-exec sbt --batch "$COMMAND"
+exec sbt --batch --error "$COMMAND"

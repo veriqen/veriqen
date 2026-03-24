@@ -12,6 +12,7 @@
     "target_path",
     "from_version",
     "to_version",
+    "workspace_state",
     "actions",
     "review_sites",
     "validation",
@@ -45,6 +46,9 @@
     "to_version": {
       "type": "string",
       "minLength": 1
+    },
+    "workspace_state": {
+      "$ref": "#/$defs/workspaceState"
     },
     "created_at": {
       "type": "string",
@@ -107,6 +111,48 @@
         "proposed",
         "blocked"
       ]
+    },
+    "workspaceState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifest_path",
+        "exists",
+        "toolchain_version",
+        "migration_policy",
+        "mixed_version_policy"
+      ],
+      "properties": {
+        "workspace_root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "toolchain_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "migration_policy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mixed_version_policy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     },
     "action": {
       "type": "object",

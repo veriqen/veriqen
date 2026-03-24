@@ -53,6 +53,7 @@
         "applied",
         "validated",
         "partial",
+        "noop",
         "failed"
       ]
     },

@@ -85,6 +85,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("review::workspace::migration-policy"))
     assert(json.contains("\"requires_typecheck\":true"))
     assert(json.contains("\"blocked_actions\":1"))
+    assert(json.contains("\"workspace_state\""))
   }
 
   test("migrate status summarizes pending workspace obligations") {
@@ -145,6 +146,21 @@ class VeriqenSuite extends munit.FunSuite:
     assert(Files.exists(manifest))
     val manifestJson = Files.readString(manifest)
     assert(manifestJson.contains(s""""toolchain_version":"$currentVersion""""))
+  }
+
+  test("migrate apply is a no-op when automatic actions were already applied") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
+
+    val result = Main.dispatch(
+      List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")
+    )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"status\":\"noop\""))
+    assert(json.contains("\"applied_actions\":[]"))
+    assert(json.contains("migration.noop"))
   }
 
   test("migrate validate returns validation report from a generated plan") {
@@ -271,6 +287,29 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"review_sites_pending\":0"))
     assert(json.contains("\"ready_for_strict_validation\":true"))
     assert(json.contains("\"status\":\"resolved\""))
+  }
+
+  test("migrate validate rejects plan mismatch after unexpected manifest drift") {
+    val workspace = createWorkspace()
+    val planFile = writePlanFile(workspace)
+    val manifestResult =
+      WorkspaceManifest.write(
+        WorkspaceManifest.State(
+          workspace,
+          toolchainVersion = Some("9.9.9-dev"),
+          migrationPolicy = None,
+          mixedVersionPolicy = None
+        )
+      )
+    assert(manifestResult.isRight)
+
+    val result = Main.dispatch(
+      List("migrate", "validate", workspace.toString, "--plan", planFile.toString, "--format", "json")
+    )
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.plan-mismatch"))
+    assert(error.contains("toolchain_version"))
   }
 
   private def writePlanFile(target: Path): Path =

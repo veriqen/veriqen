@@ -28,6 +28,8 @@ example `.veri` programs, a JSON-first `inspect` CLI, and a `/spec` formal skele
   migration model, compatibility classes, and toolchain implications.
 - [`docs/migration-cli-contract-draft.md`](./docs/migration-cli-contract-draft.md):
   JSON-first migration command contracts, exit codes, and stable command families.
+- [`docs/roadmap-v0.md`](./docs/roadmap-v0.md): phased roadmap centered on maintenance
+  substrate milestones rather than syntax growth.
 - [`docs/incubation-strategy.md`](./docs/incubation-strategy.md): private-first incubation
   and delayed manifesto publication strategy.
 

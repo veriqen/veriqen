@@ -287,4 +287,34 @@ This repository inherits the general persona and memory guidance from
   manifest so an AI maintainer can see automatic progress, manual obligations, review
   sites, and validation readiness in one JSON response.
 - That made the whole maintenance loop feel more queryable and less fragmented.
+
+### 2026-03-24: clean JSON CLI after sbt migration
+
+- While pushing the migration protocol further, we found a real bug introduced by the sbt
+  transition: the repository-local `veriqen` launcher could leak sbt logs into stdout,
+  which would corrupt redirected JSON plan files.
+- We fixed the wrapper to use `sbt --batch --error`, so the CLI now behaves like a proper
+  machine-facing interface again when commands are redirected into files and chained
+  together.
+- It was a good reminder that for Veriqen, build-tool details are not cosmetic; they can
+  make or break the maintenance substrate.
+
+### 2026-03-24: replay-safe migration plans
+
+- We also hardened the migration protocol itself so plans now carry the workspace state
+  they assumed when they were generated.
+- `migrate apply` and `migrate validate` can now reject drift with a precise
+  `migration.plan-mismatch`, while reapplying an already-satisfied plan yields a structured
+  `noop` result instead of pretending fresh work happened.
+- That felt like an important step from "commands that work" toward "commands that can be
+  trusted inside an automated maintenance loop."
+
+### 2026-03-24: roadmap reset
+
+- Kouta stopped the commit flow again to step back and re-plan the whole effort.
+- We reframed Veriqen explicitly as a maintenance-substrate project, wrote an English
+  roadmap around phased maintenance milestones, and froze a bunch of tempting but
+  distracting language-feature work for later.
+- That reset felt healthy: it made the direction sharper and reduced the risk of drifting
+  back into "interesting language project" mode instead of proving the maintenance thesis.
 </INSTRUCTIONS>
