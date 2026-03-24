@@ -214,6 +214,10 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(transition.toVersion, currentVersion)
     assertEquals(transition.performanceBaseline, s"/veriqen/performance/$previousVersion--$currentVersion.json")
     assertEquals(transition.performanceProfile, "strict")
+    assertEquals(
+      transition.validation.requiredValidationIds,
+      List("compile-latency-check", "runtime-envelope-check", "typecheck", "workspace-migration-policy")
+    )
     assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
   }
 
@@ -293,6 +297,11 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""to_version":"$currentVersion""""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
+    assert(
+      json.contains(
+        "\"required_validations\":[\"compile-latency-check\",\"runtime-envelope-check\",\"typecheck\",\"workspace-migration-policy\"]"
+      )
+    )
     assert(json.contains("action::workspace::set-toolchain-version"))
   }
 
@@ -307,6 +316,23 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains("\"kind\":\"performance-baseline-validation\""))
+    assert(json.contains("\"required_validation_count\":4"))
+  }
+
+  test("release validate-artifact rejects unknown required validation ids") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files.readString(artifact).replaceFirst("\"compile-latency-check\"", "\"not-a-validation\"")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("maintainer.unknown-validation"))
+    assert(error.contains("not-a-validation"))
   }
 
   test("release validate-index reports loaded release pairs") {
@@ -895,6 +921,17 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"validation_id\":\"runtime-envelope-check\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
+  }
+
+  test("same-release gate respects artifact-selected performance validations") {
+    val result =
+      Main.dispatch(List("query", "release-gate", repoRoot.resolve("examples").toString, "--from", currentVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"decision\":\"ready\""))
+    assert(json.contains(""""required_validations":["compile-latency-check"]"""))
+    assert(!json.contains("\"runtime-envelope-check\""))
+    assert(json.contains(""""active_validation_ids":["compile-latency-check"]"""))
   }
 
   test("migrate validate rejects plan mismatch after unexpected manifest drift") {

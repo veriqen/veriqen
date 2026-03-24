@@ -161,6 +161,7 @@ object ReleaseRegistry:
       )
 
   final case class ValidationTemplate(
+      requiredValidationIds: List[String],
       requiresTypecheck: Boolean,
       requiredTests: List[String],
       requiredBenchmarks: List[String],
@@ -169,6 +170,7 @@ object ReleaseRegistry:
   ):
     def toJson: Json =
       Json.obj(
+        "required_validations" -> Json.arr(requiredValidationIds.map(Json.str)*),
         "requires_typecheck" -> Json.bool(requiresTypecheck),
         "required_tests" -> Json.arr(requiredTests.map(Json.str)*),
         "required_benchmarks" -> Json.arr(requiredBenchmarks.map(Json.str)*),
@@ -340,15 +342,19 @@ object ReleaseRegistry:
     ): Either[VeriqenError, Json] =
       for
         automaticSatisfaction <- automaticActionSatisfaction(targetPath, manifest)
-        performanceGate <- PerformanceBenchmark.releaseGate(performanceBaseline, performanceProfile)
+        performanceGate <- PerformanceBenchmark.releaseGate(
+          performanceBaseline,
+          performanceProfile,
+          validation.requiredValidationIds.filter(PerformanceBenchmark.performanceValidationIds.contains)
+        )
+        validationDetails <- validationRequirementDetails
       yield
         val pendingAutomatic = automaticSatisfaction.filter(!_._2).map(_._1)
         val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
         val pendingReview = reviewSites.filter(site => !manifest.reviewSiteSatisfied(site.siteId))
         val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
         val performanceReady = performanceGate.passed
-        val validationIds = (validationRequirementIds ++ PerformanceBenchmark.performanceValidationIds).distinct.sorted
-        val validationDetails = MaintainerMetadata.validationsFor(validationIds)
+        val validationIds = validation.requiredValidationIds.distinct.sorted
 
         val decision =
           if pendingAutomatic.nonEmpty then "pending-automation"
@@ -585,6 +591,7 @@ object ReleaseRegistry:
         pendingManual: Int
     ): Json =
       Json.obj(
+        "required_validations" -> Json.arr(validation.requiredValidationIds.map(Json.str)*),
         "requires_typecheck" -> Json.bool(validation.requiresTypecheck),
         "required_tests" -> Json.arr(validation.requiredTests.map(Json.str)*),
         "required_benchmarks" -> Json.arr(validation.requiredBenchmarks.map(Json.str)*),
@@ -595,9 +602,8 @@ object ReleaseRegistry:
         "pending_manual_actions" -> Json.num(pendingManual)
       )
 
-    private def validationRequirementIds: List[String] =
-      val base = if validation.requiresTypecheck then List("typecheck") else Nil
-      base ++ validation.requiredTests ++ validation.requiredBenchmarks ++ validation.behaviorRegressions ++ validation.packageGraphChecks
+    private def validationRequirementDetails: Either[VeriqenError, List[MaintainerMetadata.ValidationRecord]] =
+      MaintainerMetadata.validateValidationIds(validation.requiredValidationIds.distinct.sorted)
 
     private def resolutionHint(change: SemanticChange, targetPath: Option[Path]): Either[VeriqenError, Json] =
       if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)

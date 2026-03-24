@@ -172,6 +172,15 @@ artifacts. `query release-pair` exposes the saved `performance_baseline` and
 `performance_profile`, and `query release-gate` embeds the corresponding
 `performance_gate` result in the readiness decision.
 
+Release artifacts now also carry explicit `validation.required_validations` lists. That
+means the release pair itself states which validation ids belong to its acceptance
+surface, and `release validate-artifact` / `release validate-index` reject unknown
+validation references.
+
+Performance gating now respects that same acceptance surface: the embedded
+`performance_gate` report exposes `active_validation_ids`, so a release pair can choose
+whether compile latency, runtime envelope, or both actually participate in readiness.
+
 ## Working thesis
 
 Modern languages are still mostly built around human maintenance loops: humans read the

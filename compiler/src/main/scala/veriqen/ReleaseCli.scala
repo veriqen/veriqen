@@ -17,6 +17,7 @@ object ReleaseCli:
       transition <- ReleaseArtifactLoader.loadFile(path)
       baselineValidation <- PerformanceBenchmark.validateReleaseBaselineResource(transition.performanceBaseline)
       profileValidation <- PerformanceBenchmark.validateGateProfile(transition.performanceProfile)
+      validationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted)
     yield
       Json.obj(
         "schema_version" -> Json.str("1"),
@@ -27,6 +28,7 @@ object ReleaseCli:
         "to_version" -> Json.str(transition.toVersion),
         "performance_baseline" -> Json.str(transition.performanceBaseline),
         "performance_profile" -> Json.str(transition.performanceProfile),
+        "required_validation_count" -> Json.num(validationRecords.length),
         "performance_baseline_validation" -> baselineValidation,
         "performance_profile_validation" -> profileValidation,
         "change_count" -> Json.num(transition.changes.length),
@@ -45,6 +47,7 @@ object ReleaseCli:
             items <- acc
             baselineValidation <- PerformanceBenchmark.validateReleaseBaselineResource(transition.performanceBaseline)
             profileValidation <- PerformanceBenchmark.validateGateProfile(transition.performanceProfile)
+            validationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted)
           yield
             items :+ Json.obj(
               "from_version" -> Json.str(transition.fromVersion),
@@ -55,6 +58,7 @@ object ReleaseCli:
               "performance_profile" -> Json.str(transition.performanceProfile),
               "performance_profile_status" -> Json.str("ok"),
               "performance_profile_validation" -> profileValidation,
+              "required_validation_count" -> Json.num(validationRecords.length),
               "change_count" -> Json.num(transition.changes.length),
               "action_count" -> Json.num(transition.actions.length)
             )

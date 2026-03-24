@@ -632,4 +632,23 @@ This repository inherits the general persona and memory guidance from
   constitutional.
 - In bootstrap form, `0.0.9-dev -> 0.1.0-dev` now runs under `strict`, while
   `0.1.0-dev -> 0.1.0-dev` stays on `default`.
+
+### 2026-03-24: artifact-driven required validations
+
+- We kept pushing release governance into machine-readable artifacts. Release transitions
+  now carry explicit `validation.required_validations` lists.
+- That means the release pair itself states which validation ids belong to its acceptance
+  surface instead of leaving the set to implicit Scala-side assembly.
+- `release validate-artifact` now rejects unknown validation ids, so release metadata has
+  started validating not only files and performance policy but also its own validation
+  references.
+
+### 2026-03-24: artifact-selected performance validations
+
+- We made the performance gate respect the artifact-driven acceptance surface too.
+- The embedded `performance_gate` report now exposes `active_validation_ids`, so it is
+  explicit which performance validations were actually enforced for a release decision.
+- In bootstrap form, the same-release pair now activates only `compile-latency-check`,
+  which felt like a nice early example of release economics becoming configurable without
+  hand-editing Scala logic.
 </INSTRUCTIONS>

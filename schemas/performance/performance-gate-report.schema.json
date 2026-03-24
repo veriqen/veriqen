@@ -11,6 +11,7 @@
     "toolchain_version",
     "profile",
     "baseline_path",
+    "active_validation_ids",
     "status",
     "thresholds",
     "metrics",
@@ -24,6 +25,12 @@
     "toolchain_version": { "type": "string" },
     "profile": { "enum": ["default", "strict"] },
     "baseline_path": { "type": "string" },
+    "active_validation_ids": {
+      "type": "array",
+      "items": {
+        "enum": ["compile-latency-check", "runtime-envelope-check"]
+      }
+    },
     "status": { "enum": ["passed", "failed"] },
     "thresholds": {
       "type": "object",

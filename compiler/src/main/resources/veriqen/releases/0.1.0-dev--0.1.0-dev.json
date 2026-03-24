@@ -9,6 +9,9 @@
   "actions": [],
   "review_sites": [],
   "validation": {
+    "required_validations": [
+      "compile-latency-check"
+    ],
     "requires_typecheck": false,
     "required_tests": [],
     "required_benchmarks": [],

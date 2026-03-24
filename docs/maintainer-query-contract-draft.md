@@ -42,6 +42,8 @@ Returns the canonical release-transition record for a concrete release pair.
 The bootstrap record now also carries the release-pair performance baseline that must be
 used when evaluating performance readiness, plus the named performance gate profile that
 defines which threshold set the release should obey.
+The nested validation payload also carries explicit `required_validations`, so the
+release artifact itself can state which validation ids belong to the acceptance surface.
 
 ### 3.2 `veriqen query release-gate`
 
@@ -49,6 +51,9 @@ Returns a release-readiness decision for a concrete workspace and release pair.
 The response embeds the performance gate result evaluated against the release-pair's saved
 baseline and named gate profile, so "ready" is no longer only about migration and review
 state.
+The embedded performance report also carries `active_validation_ids`, which makes it
+explicit which performance validations from the release artifact were actually enforced
+for that decision.
 
 ### 3.3 `veriqen query pass-contract`
 

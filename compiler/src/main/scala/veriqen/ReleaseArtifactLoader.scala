@@ -205,6 +205,7 @@ object ReleaseArtifactLoader:
     for
       value <- field(root, "validation")
       obj <- asObject(value, "validation")
+      requiredValidations <- stringArrayField(obj, "required_validations")
       requiresTypecheck <- booleanField(obj, "requires_typecheck")
       requiredTests <- stringArrayField(obj, "required_tests")
       requiredBenchmarks <- stringArrayField(obj, "required_benchmarks")
@@ -212,6 +213,7 @@ object ReleaseArtifactLoader:
       packageGraphChecks <- stringArrayField(obj, "package_graph_checks")
     yield
       ReleaseRegistry.ValidationTemplate(
+        requiredValidationIds = requiredValidations,
         requiresTypecheck = requiresTypecheck,
         requiredTests = requiredTests,
         requiredBenchmarks = requiredBenchmarks,

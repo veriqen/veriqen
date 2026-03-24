@@ -615,6 +615,17 @@ object MaintainerMetadata:
   def validationsFor(ids: List[String]): List[ValidationRecord] =
     ids.flatMap(validationRecords.get)
 
+  def validateValidationIds(ids: List[String]): Either[VeriqenError, List[ValidationRecord]] =
+    ids.foldLeft[Either[VeriqenError, List[ValidationRecord]]](Right(Nil)) {
+      case (Right(acc), id) =>
+        validationRecords
+          .get(id)
+          .toRight(maintainerError("maintainer.unknown-validation", s"Unknown validation '$id'"))
+          .map(acc :+ _)
+      case (left @ Left(_), _) =>
+        left
+    }
+
   def invariantsFor(ids: List[String]): List[InvariantRecord] =
     ids.flatMap(invariantRecords.get)
 

@@ -134,10 +134,18 @@ object PerformanceBenchmark:
     yield comparisonJson(current, baselinePath, comparisons)
 
   def gate(baselinePath: Path, profileId: String): Either[VeriqenError, Json] =
-    gateResult(loadReport(baselinePath).map(_ -> baselinePath.toAbsolutePath.normalize.toString), profileId).map(_.json)
+    gateResult(
+      loadReport(baselinePath).map(_ -> baselinePath.toAbsolutePath.normalize.toString),
+      profileId,
+      performanceValidationIds
+    ).map(_.json)
 
-  def releaseGate(baselineResource: String, profileId: String): Either[VeriqenError, GateResult] =
-    gateResult(loadResourceReport(baselineResource).map(_ -> baselineResource), profileId)
+  def releaseGate(
+      baselineResource: String,
+      profileId: String,
+      activeValidationIds: List[String]
+  ): Either[VeriqenError, GateResult] =
+    gateResult(loadResourceReport(baselineResource).map(_ -> baselineResource), profileId, activeValidationIds)
 
   def validateReleaseBaselineResource(baselineResource: String): Either[VeriqenError, Json] =
     loadResourceReport(baselineResource).map { report =>
@@ -175,14 +183,15 @@ object PerformanceBenchmark:
 
   private def gateResult(
       baseline: Either[VeriqenError, (Report, String)],
-      profileId: String
+      profileId: String,
+      activeValidationIds: List[String]
   ): Either[VeriqenError, GateResult] =
     for
       profile <- gateProfiles.get(profileId).toRight(error("benchmark.unknown-profile", s"Unknown benchmark profile '$profileId'"))
       current <- envelopeReport()
       (baselineReport, baselineLabel) <- baseline
       comparisons <- compareReports(current, baselineReport)
-      json = gateJson(profile, current, baselineLabel, comparisons)
+      json = gateJson(profile, current, baselineLabel, comparisons, activeValidationIds.distinct.sorted)
     yield GateResult(failedChecksFrom(json).isEmpty, json)
 
   private def envelopeReport(): Either[VeriqenError, Report] =
@@ -292,12 +301,15 @@ object PerformanceBenchmark:
       profile: GateProfile,
       current: Report,
       baselineLabel: String,
-      comparisons: List[WorkloadComparison]
+      comparisons: List[WorkloadComparison],
+      activeValidationIds: List[String]
   ): Json =
     val maxCompileRegressionPct = maxRegressionPct(comparisons, "compile")
     val maxRunRegressionPct = maxRegressionPct(comparisons, "run")
+    val compileActive = activeValidationIds.contains("compile-latency-check")
+    val runtimeActive = activeValidationIds.contains("runtime-envelope-check")
     val failedChecks = List(
-      if maxCompileRegressionPct > profile.maxCompileRegressionPct then
+      if compileActive && maxCompileRegressionPct > profile.maxCompileRegressionPct then
         Some(
           Json.obj(
             "metric" -> Json.str("compile_regression_pct"),
@@ -306,7 +318,7 @@ object PerformanceBenchmark:
           )
         )
       else None,
-      if maxRunRegressionPct > profile.maxRunRegressionPct then
+      if runtimeActive && maxRunRegressionPct > profile.maxRunRegressionPct then
         Some(
           Json.obj(
             "metric" -> Json.str("run_regression_pct"),
@@ -324,6 +336,7 @@ object PerformanceBenchmark:
       "toolchain_version" -> Json.str(current.toolchainVersion),
       "profile" -> Json.str(profile.id),
       "baseline_path" -> Json.str(baselineLabel),
+      "active_validation_ids" -> Json.arr(activeValidationIds.map(Json.str)*),
       "status" -> Json.str(if failedChecks.isEmpty then "passed" else "failed"),
       "thresholds" -> Json.obj(
         "compile_regression_pct_max" -> Json.num(profile.maxCompileRegressionPct),

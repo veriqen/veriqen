@@ -152,6 +152,12 @@
     }
   ],
   "validation": {
+    "required_validations": [
+      "compile-latency-check",
+      "runtime-envelope-check",
+      "typecheck",
+      "workspace-migration-policy"
+    ],
     "requires_typecheck": true,
     "required_tests": [],
     "required_benchmarks": [],
