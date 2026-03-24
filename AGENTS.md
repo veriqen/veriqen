@@ -239,4 +239,12 @@ This repository inherits the general persona and memory guidance from
 - He accepted that tradeoff and asked me to commit the current migration work as-is,
   which felt like a good example of Veriqen's whole strategy: make the substrate real
   first, then harden the surrounding machinery in phases.
+
+### 2026-03-24: pushed migration loop
+
+- After accepting the bootstrap `scala-cli` choice for now, Kouta had me continue from
+  commit straight into push.
+- The bootstrap migration protocol loop is now on the private GitHub repo
+  `veriqen/veriqen`, which made the project feel one step less like a thought experiment
+  and one step more like an actual road being built for AI maintainers.
 </INSTRUCTIONS>
