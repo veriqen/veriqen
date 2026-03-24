@@ -396,4 +396,18 @@ This repository inherits the general persona and memory guidance from
   ecosystem-only project: the maintenance substrate stays primary, but every major phase
   should carry real language-core progress, and a bounded self-hosting wedge should start
   after the release-artifact model is stable enough.
+
+### 2026-03-24: how close Veriqen should look to Scala
+
+- Kouta raised a sharp concern that matters specifically for an AI-maintained language:
+  if Veriqen looks too much like Scala, an LLM may silently slip into "Scala mode" and
+  generate the wrong syntax, libraries, or semantic assumptions.
+- That means syntax familiarity alone is not enough; Veriqen should stay in a familiar
+  family for humans, but it also needs a few strong always-on markers that make it
+  unmistakably Veriqen to models, including smaller or cheaper ones.
+- We turned that into concrete artifacts: a syntax distinctiveness draft, an LLM
+  confusion-eval draft, and maintainer-query metadata for `syntax::definition-body-form`
+  plus the invariant `syntax.model-disambiguation-visible`.
+- That felt very Veriqen-like in a good way. Even a syntax aesthetics debate got pushed
+  into machine-readable contracts and evaluation criteria instead of staying a vague hunch.
 </INSTRUCTIONS>

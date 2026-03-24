@@ -14,6 +14,8 @@ It is to provide structured answers to recurring maintenance questions such as:
 - Which invariant matters here?
 - Where are the explicit unsafe boundaries?
 - What migrations and validations are implicated by a given entity?
+- Which syntax forms are canonical, and which markers keep Veriqen distinct from nearby
+  languages?
 
 ## 2. Design principles
 

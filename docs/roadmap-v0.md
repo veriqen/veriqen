@@ -266,7 +266,8 @@ Near-term language-core ratchets:
 
 1. stabilize canonical surface forms such as brace-bodied `def`,
 2. deepen static checking with exhaustiveness and other semantic checks,
-3. add the minimum module/import and diagnostic structure needed for larger codebases.
+3. add the minimum module/import and diagnostic structure needed for larger codebases,
+4. and measure syntax confusion explicitly so Veriqen does not drift into "Scala in costume".
 
 Self-hosting wedge:
 

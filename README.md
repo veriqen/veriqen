@@ -48,6 +48,12 @@ artifact rather than only as hardcoded Scala values.
   unsafe boundaries, and impact summaries.
 - [`docs/roadmap-v0.md`](./docs/roadmap-v0.md): phased roadmap centered on maintenance
   substrate milestones rather than syntax growth.
+- [`docs/syntax-distinctiveness-draft.md`](./docs/syntax-distinctiveness-draft.md):
+  policy for keeping Veriqen familiar to humans without becoming easy for models to
+  confuse with Scala or Kotlin.
+- [`docs/llm-confusion-eval-draft.md`](./docs/llm-confusion-eval-draft.md):
+  bootstrap evaluation plan for measuring language confusion, foreign-syntax bleed, and
+  canonical-surface adherence in model outputs.
 - [`docs/incubation-strategy.md`](./docs/incubation-strategy.md): private-first incubation
   and delayed manifesto publication strategy.
 

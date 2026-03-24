@@ -214,6 +214,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
   }
 
+  test("query entity returns canonical syntax metadata for brace-bodied defs") {
+    val result = Main.dispatch(List("query", "entity", "syntax::definition-body-form", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity\""))
+    assert(json.contains("\"entity_id\":\"syntax::definition-body-form\""))
+    assert(json.contains("brace-bodied"))
+    assert(json.contains("syntax.model-disambiguation-visible"))
+  }
+
   test("query validation returns validation metadata") {
     val result = Main.dispatch(List("query", "validation", "package-graph-check", "--format", "json"))
     assert(result.isRight)
@@ -230,6 +240,15 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"invariant\""))
     assert(json.contains("\"invariant_id\":\"migration.plan-assumptions-replay-safe\""))
     assert(json.contains("\"subsystem\":\"migration\""))
+  }
+
+  test("query invariant returns model disambiguation metadata") {
+    val result = Main.dispatch(List("query", "invariant", "syntax.model-disambiguation-visible", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"invariant\""))
+    assert(json.contains("\"invariant_id\":\"syntax.model-disambiguation-visible\""))
+    assert(json.contains("distinguishable from adjacent Scala-family languages"))
   }
 
   test("query unsafe-boundary returns boundary metadata") {
