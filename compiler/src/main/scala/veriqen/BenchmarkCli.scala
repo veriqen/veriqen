@@ -153,6 +153,23 @@ object PerformanceBenchmark:
       )
     }
 
+  def validateGateProfile(profileId: String): Either[VeriqenError, Json] =
+    gateProfiles
+      .get(profileId)
+      .toRight(error("benchmark.unknown-profile", s"Unknown benchmark profile '$profileId'"))
+      .map { profile =>
+        Json.obj(
+          "schema_version" -> Json.str(SupportedSchemaVersion),
+          "kind" -> Json.str("performance-profile-validation"),
+          "status" -> Json.str("ok"),
+          "profile" -> Json.str(profile.id),
+          "thresholds" -> Json.obj(
+            "compile_regression_pct_max" -> Json.num(profile.maxCompileRegressionPct),
+            "run_regression_pct_max" -> Json.num(profile.maxRunRegressionPct)
+          )
+        )
+      }
+
   def performanceValidationIds: List[String] =
     List("compile-latency-check", "runtime-envelope-check")
 

@@ -180,6 +180,7 @@ object ReleaseRegistry:
       fromVersion: String,
       toVersion: String,
       performanceBaseline: String,
+      performanceProfile: String,
       changes: List[SemanticChange],
       actions: List[ActionTemplate],
       reviewSites: List[ReviewSiteTemplate],
@@ -193,6 +194,7 @@ object ReleaseRegistry:
         "from_version" -> Json.str(fromVersion),
         "to_version" -> Json.str(toVersion),
         "performance_baseline" -> Json.str(performanceBaseline),
+        "performance_profile" -> Json.str(performanceProfile),
         "changes" -> Json.arr(changes.map(_.toJson)*),
         "actions" -> Json.arr(actions.map(_.toJson())*),
         "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
@@ -338,7 +340,7 @@ object ReleaseRegistry:
     ): Either[VeriqenError, Json] =
       for
         automaticSatisfaction <- automaticActionSatisfaction(targetPath, manifest)
-        performanceGate <- PerformanceBenchmark.releaseGate(performanceBaseline, "default")
+        performanceGate <- PerformanceBenchmark.releaseGate(performanceBaseline, performanceProfile)
       yield
         val pendingAutomatic = automaticSatisfaction.filter(!_._2).map(_._1)
         val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
@@ -404,6 +406,7 @@ object ReleaseRegistry:
           "from_version" -> Json.str(fromVersion),
           "to_version" -> Json.str(toVersion),
           "performance_baseline" -> Json.str(performanceBaseline),
+          "performance_profile" -> Json.str(performanceProfile),
           "decision" -> Json.str(decision),
           "workspace" -> manifest.toInspectJson,
           "summary" -> Json.obj(

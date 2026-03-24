@@ -100,6 +100,7 @@ object ReleaseArtifactLoader:
       fromVersion <- stringField(root, "from_version")
       toVersion <- stringField(root, "to_version")
       performanceBaseline <- stringField(root, "performance_baseline")
+      performanceProfile <- stringField(root, "performance_profile")
       changes <- changesField(root)
       actions <- actionsField(root)
       reviewSites <- reviewSitesField(root)
@@ -109,6 +110,7 @@ object ReleaseArtifactLoader:
         fromVersion = fromVersion,
         toVersion = toVersion,
         performanceBaseline = performanceBaseline,
+        performanceProfile = performanceProfile,
         changes = changes,
         actions = actions,
         reviewSites = reviewSites,

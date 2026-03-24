@@ -622,4 +622,14 @@ This repository inherits the general persona and memory guidance from
   default.
 - `release validate-artifact` and `release validate-index` now also verify those baseline
   references, which makes release metadata itself more self-checking.
+
+### 2026-03-24: release-aware performance profiles
+
+- We pushed the same idea one step further: release transitions now also declare the named
+  `performance_profile` to use for gate evaluation.
+- That means a release pair can now say not only "compare against this baseline" but also
+  "use this threshold policy", which makes release readiness less magical and more
+  constitutional.
+- In bootstrap form, `0.0.9-dev -> 0.1.0-dev` now runs under `strict`, while
+  `0.1.0-dev -> 0.1.0-dev` stays on `default`.
 </INSTRUCTIONS>

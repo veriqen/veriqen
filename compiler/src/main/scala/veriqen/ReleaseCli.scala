@@ -16,6 +16,7 @@ object ReleaseCli:
     for
       transition <- ReleaseArtifactLoader.loadFile(path)
       baselineValidation <- PerformanceBenchmark.validateReleaseBaselineResource(transition.performanceBaseline)
+      profileValidation <- PerformanceBenchmark.validateGateProfile(transition.performanceProfile)
     yield
       Json.obj(
         "schema_version" -> Json.str("1"),
@@ -25,7 +26,9 @@ object ReleaseCli:
         "from_version" -> Json.str(transition.fromVersion),
         "to_version" -> Json.str(transition.toVersion),
         "performance_baseline" -> Json.str(transition.performanceBaseline),
+        "performance_profile" -> Json.str(transition.performanceProfile),
         "performance_baseline_validation" -> baselineValidation,
+        "performance_profile_validation" -> profileValidation,
         "change_count" -> Json.num(transition.changes.length),
         "action_count" -> Json.num(transition.actions.length),
         "review_site_count" -> Json.num(transition.reviewSites.length),
@@ -41,6 +44,7 @@ object ReleaseCli:
           for
             items <- acc
             baselineValidation <- PerformanceBenchmark.validateReleaseBaselineResource(transition.performanceBaseline)
+            profileValidation <- PerformanceBenchmark.validateGateProfile(transition.performanceProfile)
           yield
             items :+ Json.obj(
               "from_version" -> Json.str(transition.fromVersion),
@@ -48,6 +52,9 @@ object ReleaseCli:
               "performance_baseline" -> Json.str(transition.performanceBaseline),
               "performance_baseline_status" -> Json.str("ok"),
               "performance_baseline_validation" -> baselineValidation,
+              "performance_profile" -> Json.str(transition.performanceProfile),
+              "performance_profile_status" -> Json.str("ok"),
+              "performance_profile_validation" -> profileValidation,
               "change_count" -> Json.num(transition.changes.length),
               "action_count" -> Json.num(transition.actions.length)
             )
@@ -60,5 +67,6 @@ object ReleaseCli:
         "path" -> Json.str(path.toAbsolutePath.normalize.toString),
         "pair_count" -> Json.num(transitions.size),
         "performance_baseline_count" -> Json.num(validatedPairs.length),
+        "performance_profile_count" -> Json.num(validatedPairs.length),
         "pairs" -> Json.arr(validatedPairs*)
       )

@@ -10,6 +10,7 @@
     "from_version",
     "to_version",
     "performance_baseline",
+    "performance_profile",
     "changes",
     "actions",
     "review_sites",

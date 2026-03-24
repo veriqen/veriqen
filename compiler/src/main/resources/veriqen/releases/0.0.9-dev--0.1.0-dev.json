@@ -4,6 +4,7 @@
   "from_version": "0.0.9-dev",
   "to_version": "0.1.0-dev",
   "performance_baseline": "/veriqen/performance/0.0.9-dev--0.1.0-dev.json",
+  "performance_profile": "strict",
   "changes": [
     {
       "entity_id": "syntax::effect-clause-keyword",

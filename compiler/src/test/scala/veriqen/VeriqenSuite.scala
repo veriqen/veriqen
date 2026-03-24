@@ -213,6 +213,7 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(transition.fromVersion, previousVersion)
     assertEquals(transition.toVersion, currentVersion)
     assertEquals(transition.performanceBaseline, s"/veriqen/performance/$previousVersion--$currentVersion.json")
+    assertEquals(transition.performanceProfile, "strict")
     assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
   }
 
@@ -278,7 +279,9 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"performance_gate\":{"))
     assert(json.contains("\"kind\":\"performance-gate-report\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
+    assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains(s""""baseline_path":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
+    assert(json.contains(""""profile":"strict""""))
   }
 
   test("query release-pair returns artifact-backed transition metadata") {
@@ -289,6 +292,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""to_version":"$currentVersion""""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
+    assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains("action::workspace::set-toolchain-version"))
   }
 
@@ -301,6 +305,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"ok\""))
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
+    assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains("\"kind\":\"performance-baseline-validation\""))
   }
 
@@ -313,7 +318,10 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"ok\""))
     assert(json.contains("\"pair_count\":2"))
     assert(json.contains("\"performance_baseline_count\":2"))
+    assert(json.contains("\"performance_profile_count\":2"))
     assert(json.contains("\"performance_baseline_status\":\"ok\""))
+    assert(json.contains(""""performance_profile":"strict""""))
+    assert(json.contains(""""performance_profile":"default""""))
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""from_version":"$currentVersion""""))
   }
@@ -886,6 +894,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"validation_id\":\"compile-latency-check\""))
     assert(json.contains("\"validation_id\":\"runtime-envelope-check\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
+    assert(json.contains(""""performance_profile":"strict""""))
   }
 
   test("migrate validate rejects plan mismatch after unexpected manifest drift") {
