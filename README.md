@@ -109,6 +109,7 @@ Run commands through the repository-local launcher:
 ./veriqen eval confusion corpus --format json
 ./veriqen eval confusion score confusion-predictions.json --format json
 ./veriqen eval confusion gate confusion-predictions.json --profile small --format json
+./veriqen release validate-workspace examples --from 0.1.0-dev --to 0.1.0-dev --format json
 ./veriqen release validate-artifact compiler/src/main/resources/veriqen/releases/0.0.9-dev--0.1.0-dev.json --format json
 ./veriqen release validate-index compiler/src/main/resources/veriqen/releases/index.json --format json
 ```
@@ -196,6 +197,11 @@ Bootstrap release artifacts can now also declare `behavior_regressions`. Those r
 stable golden-output checks over canonical example programs, appear as
 `behavior_regression_statuses` in `query release-gate`, contribute to `migrate validate`,
 and can be inspected directly through `query behavior-regression`.
+
+For command-oriented release gating, `release validate-workspace` wraps the same
+artifact-driven release gate in a pass/fail envelope. The launcher exits with status `4`
+when that workspace validation fails, so CI or AI maintainer workflows can treat release
+readiness as an executable gate instead of a read-only query.
 
 ## Working thesis
 

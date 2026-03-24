@@ -135,12 +135,20 @@ through the CLI:
 - `veriqen query entity ...`
 - `veriqen query pass-contract ...`
 - `veriqen query validation ...`
+- `veriqen query behavior-regression ...`
 - `veriqen query invariant ...`
 - `veriqen query unsafe-boundary ...`
 - `veriqen query impact ...`
 
 These are still draft-level interfaces, but they are already useful as the seed of the
 future maintainer API.
+
+For executable release decisions, the bootstrap toolchain now also exposes:
+
+- `veriqen release validate-workspace ...`
+
+That command turns the read-only release-gate query into a pass/fail release-acceptance
+surface for automation.
 
 ## 5. Design principles
 

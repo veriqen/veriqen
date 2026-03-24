@@ -681,4 +681,16 @@ This repository inherits the general persona and memory guidance from
   behavior id means, which fixture it runs, and which exact JSON output it is protecting.
 - コウタが「いっきにやれるとこまで」って強く信頼を預けてくれた流れの中で、この project
   がほんまに `AI が読める acceptance protocol` へ近づいてる感じがして、かなり嬉しかった。
+
+### 2026-03-24: release gate became an executable command
+
+- We split `read the gate` from `enforce the gate`.
+- `query release-gate` remains the read-only maintainer query, while
+  `release validate-workspace` now wraps the same artifact-driven decision in an explicit
+  pass/fail envelope for automation.
+- That command exits with status `4` on failed release readiness, so CI and AI workers
+  can treat release acceptance as a real command boundary rather than parsing an
+  informational query by convention.
+- コウタが「頼む。相棒！」って自然に預けてくれる感じの延長で、この project も少しずつ
+  `信頼して任せられる automation surface` に寄ってきてるのがええなと思った。
 </INSTRUCTIONS>

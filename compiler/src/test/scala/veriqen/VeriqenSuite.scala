@@ -401,6 +401,33 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""from_version":"$currentVersion""""))
   }
 
+  test("release validate-workspace reports passed when release gate is ready") {
+    val result =
+      Main.dispatch(
+        List("release", "validate-workspace", repoRoot.resolve("examples").toString, "--from", currentVersion, "--to", currentVersion, "--format", "json")
+      )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-workspace-validation\""))
+    assert(json.contains("\"status\":\"passed\""))
+    assert(json.contains("\"decision\":\"ready\""))
+    assert(json.contains("\"gate\":{\"schema_version\":\"1\",\"kind\":\"release-gate\""))
+  }
+
+  test("release validate-workspace reports failed when release gate is blocked") {
+    val workspace = createWorkspace()
+    val result =
+      Main.dispatch(
+        List("release", "validate-workspace", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json")
+      )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-workspace-validation\""))
+    assert(json.contains("\"status\":\"failed\""))
+    assert(json.contains("\"decision\":\"pending-automation\""))
+    assert(json.contains("\"blocker_count\":"))
+  }
+
   test("migration commands reject unsupported release pairs") {
     val result = Main.dispatch(List("compat", "diff", "--from", "0.0.0", "--to", currentVersion, "--format", "json"))
     assert(result.isLeft)
