@@ -134,6 +134,12 @@ Performance constraints apply here in two directions:
 This means `Veriqen` should not treat GC avoidance as a religion, but it also should not
 accept architectures that make compilation sluggish by default.
 
+The intended profile split is:
+
+- default native compilation emphasizes fast builds plus only cheap optimization,
+- heavier optimization exists, but as an explicit opt-in profile rather than the default
+  cost of ordinary development and maintenance.
+
 ### 4.5 Verifier and regression system
 
 Every accepted change must be accompanied by enough evidence to answer:

@@ -376,6 +376,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("Scala-style `import`"))
   }
 
+  test("query entity returns compile latency budget metadata") {
+    val result = Main.dispatch(List("query", "entity", "toolchain::compile-latency-budget", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity\""))
+    assert(json.contains("\"entity_id\":\"toolchain::compile-latency-budget\""))
+    assert(json.contains("fast-compilation envelope"))
+    assert(json.contains("\"required_validations\":[\"compile-latency-check\"]"))
+  }
+
   test("query validation returns validation metadata") {
     val result = Main.dispatch(List("query", "validation", "package-graph-check", "--format", "json"))
     assert(result.isRight)
@@ -385,6 +395,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"checked_by\":[\"migration.validate\"]"))
   }
 
+  test("query validation returns compile latency validation metadata") {
+    val result = Main.dispatch(List("query", "validation", "compile-latency-check", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"validation\""))
+    assert(json.contains("\"validation_id\":\"compile-latency-check\""))
+    assert(json.contains("fast enough for iterative development"))
+    assert(json.contains("Go-like feedback loop"))
+  }
+
   test("query invariant returns maintainer-facing invariant metadata") {
     val result = Main.dispatch(List("query", "invariant", "migration.plan-assumptions-replay-safe", "--format", "json"))
     assert(result.isRight)
@@ -392,6 +412,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"invariant\""))
     assert(json.contains("\"invariant_id\":\"migration.plan-assumptions-replay-safe\""))
     assert(json.contains("\"subsystem\":\"migration\""))
+  }
+
+  test("query invariant returns compile feedback loop metadata") {
+    val result = Main.dispatch(List("query", "invariant", "performance.compile-feedback-loop", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"invariant\""))
+    assert(json.contains("\"invariant_id\":\"performance.compile-feedback-loop\""))
+    assert(json.contains("compile latency"))
+    assert(json.contains("Go-like"))
   }
 
   test("query invariant returns model disambiguation metadata") {

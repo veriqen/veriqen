@@ -77,7 +77,9 @@ Cross-cutting performance constraint:
 `Veriqen` does not need to out-Rust Rust by banning GC, but it also cannot accept a slow
 compiler as the cost of AI maintainability. Long-term adoption depends on preserving a
 fast enough feedback loop to stay credible against Go-like compilation speed while still
-leaving room for practical runtime performance.
+leaving room for practical runtime performance. The intended steady-state is default
+native compilation with fast-first, minimally optimizing builds, while heavier
+optimization remains opt-in.
 
 ## 5. Freeze list
 

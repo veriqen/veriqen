@@ -579,4 +579,17 @@ This repository inherits the general persona and memory guidance from
   Rust on Rust's exact axis.
 - But if compile latency gets bad, Veriqen will plainly lose to Go-like feedback loops no
   matter how elegant the maintenance substrate is.
+
+### 2026-03-24: native-fast by default, heavier optimization opt-in
+
+- Kouta pushed the performance stance one step further: once Veriqen can compile to
+  native code by default, it already gains a lot against JIT-first languages, so the
+  default native profile should not be burdened with expensive optimization.
+- That clarified the policy beautifully:
+  fast native compilation is the default experience,
+  heavier optimization exists when needed,
+  but it should be an opt-in cost rather than a universal tax.
+- We encoded that into a new performance-envelope draft and maintainer metadata, so AI
+  maintainers can query the compile-latency budget instead of treating performance as
+  vague folklore.
 </INSTRUCTIONS>

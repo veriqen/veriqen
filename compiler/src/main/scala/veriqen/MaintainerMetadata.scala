@@ -157,6 +157,28 @@ object MaintainerMetadata:
         checkedBy = List("migration.validate"),
         satisfiedWhen = List("workspace manifest contains `migration_policy` with an allowed value"),
         typicalFailureModes = List("missing migration policy", "invalid migration policy value")
+      ),
+      ValidationRecord(
+        id = "compile-latency-check",
+        validationKind = "performance-budget",
+        summary = "Benchmark results confirm the default native profile stays fast enough for iterative development and preserves a Go-like feedback loop for the benchmarked scale classes.",
+        checkedBy = List("benchmark.performance-envelope"),
+        satisfiedWhen = List(
+          "default-profile check/build latency remains within the current compile budget on the reference benchmark suite"
+        ),
+        typicalFailureModes = List(
+          "default profile regresses beyond compile budget",
+          "optimization work is performed unconditionally in the default build",
+          "cold-start overhead dominates the edit-build-check loop"
+        )
+      ),
+      ValidationRecord(
+        id = "runtime-envelope-check",
+        validationKind = "performance-budget",
+        summary = "Benchmark results confirm native artifacts remain within the practical execution envelope promised by the current release profiles.",
+        checkedBy = List("benchmark.performance-envelope"),
+        satisfiedWhen = List("default and optimized native profiles both report runtime metrics for the benchmark suite"),
+        typicalFailureModes = List("native runtime regressions", "optimized profile stops delivering meaningful speedups")
       )
     ).map(record => record.id -> record).toMap
 
@@ -234,6 +256,22 @@ object MaintainerMetadata:
           "workspace::migration-policy",
           "workspace::mixed-version-policy"
         )
+      ),
+      InvariantRecord(
+        id = "performance.compile-feedback-loop",
+        subsystem = "performance",
+        summary = "Default compile latency remains low enough that the edit-build-check loop stays credible against Go-like feedback loops for the benchmarked scale classes.",
+        checkedBy = List("benchmark.performance-envelope", "docs.performance-envelope"),
+        relatedPasses = List("benchmark.performance-envelope"),
+        relatedEntities = List("toolchain::compile-latency-budget")
+      ),
+      InvariantRecord(
+        id = "performance.native-defaults-fast",
+        subsystem = "performance",
+        summary = "Default native compilation prioritizes fast compilation with only minimal optimization; heavier native optimization remains opt-in instead of taxing every build.",
+        checkedBy = List("benchmark.performance-envelope", "docs.performance-envelope"),
+        relatedPasses = List("benchmark.performance-envelope"),
+        relatedEntities = List("toolchain::compile-latency-budget", "runtime::execution-envelope")
       )
     ).map(record => record.id -> record).toMap
 
@@ -332,6 +370,19 @@ object MaintainerMetadata:
         ),
         invariants = List("migration.plan-assumptions-replay-safe"),
         requiredRegressions = List("migration/strict-validation", "migration/plan-mismatch")
+      ),
+      PassContractRecord(
+        id = "benchmark.performance-envelope",
+        subsystem = "performance",
+        summary = "Measures compile-latency and execution envelopes for the default and optional native profiles against the current benchmark suite.",
+        inputs = List("benchmark-workloads", "toolchain-profile", "reference-hardware-class"),
+        outputs = List("performance-report"),
+        guarantees = List(
+          "default and heavier-optimization profiles are reported separately",
+          "compile latency and runtime measurements stay tied to explicit benchmark workloads"
+        ),
+        invariants = List("performance.compile-feedback-loop", "performance.native-defaults-fast"),
+        requiredRegressions = List("performance/default-compile-latency", "performance/native-runtime-envelope")
       )
     ).map(record => record.id -> record).toMap
 
@@ -424,6 +475,30 @@ object MaintainerMetadata:
         relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
         unsafeBoundaries = List("boundary::workspace-manifest-filesystem", "boundary::maintainer-policy-handoff"),
         requiredValidations = List("manual-review")
+      ),
+      EntityRecord(
+        id = "toolchain::compile-latency-budget",
+        entityKind = "performance-budget",
+        subsystem = "toolchain",
+        summary = "Current fast-compilation envelope for the default native profile. Veriqen should stay fast enough for iterative development, and the default path is intentionally kept close to a Go-like feedback loop rather than a max-optimization pipeline.",
+        sourceOfTruth = "performance envelope policy + benchmark reports",
+        effects = Nil,
+        relatedInvariants = List("performance.compile-feedback-loop", "performance.native-defaults-fast"),
+        relatedPasses = List("benchmark.performance-envelope"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("compile-latency-check")
+      ),
+      EntityRecord(
+        id = "runtime::execution-envelope",
+        entityKind = "performance-budget",
+        subsystem = "runtime",
+        summary = "Practical execution-speed envelope for native artifacts. Default native compilation may use only minimal optimization, while heavier optimization stays opt-in when runtime wins justify the extra compile cost.",
+        sourceOfTruth = "performance envelope policy + benchmark reports",
+        effects = Nil,
+        relatedInvariants = List("performance.native-defaults-fast"),
+        relatedPasses = List("benchmark.performance-envelope"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("runtime-envelope-check")
       ),
       EntityRecord(
         id = "builtin::printInt",

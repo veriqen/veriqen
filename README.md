@@ -55,6 +55,9 @@ The minimal module system is now live for sibling-file workspaces through explic
   validations, invariants, unsafe boundaries, and impact summaries.
 - [`docs/roadmap-v0.md`](./docs/roadmap-v0.md): phased roadmap centered on maintenance
   substrate milestones rather than syntax growth.
+- [`docs/performance-envelope-draft.md`](./docs/performance-envelope-draft.md): long-term
+  performance stance, including fast-first default native compilation and opt-in heavier
+  optimization.
 - [`docs/syntax-distinctiveness-draft.md`](./docs/syntax-distinctiveness-draft.md):
   policy for keeping Veriqen familiar to humans without becoming easy for models to
   confuse with Scala or Kotlin.
