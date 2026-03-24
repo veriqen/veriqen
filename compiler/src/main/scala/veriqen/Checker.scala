@@ -203,6 +203,8 @@ object Checker:
         case (StringType, StringType) => Right(())
         case (BoolType, BoolType) => Right(())
         case (UnitType, UnitType) => Right(())
+        case (FunctionType(lp, lr, le), FunctionType(rp, rr, re)) if lp.length == rp.length && le == re =>
+          unifyAll(lp.zip(rp) :+ (lr -> rr), span)
         case (NamedType(ln, la), NamedType(rn, ra)) if ln == rn && la.length == ra.length =>
           unifyAll(la.zip(ra), span)
         case _ =>
@@ -234,6 +236,7 @@ object Checker:
     private def occurs(id: Int, tpe: Type): Boolean =
       prune(tpe) match
         case InferType(other) => id == other
+        case FunctionType(params, result, _) => params.exists(occurs(id, _)) || occurs(id, result)
         case NamedType(_, args) => args.exists(occurs(id, _))
         case _ => false
 
@@ -251,6 +254,8 @@ object Checker:
           updated
         case NamedType(name, args) =>
           NamedType(name, args.map(prune))
+        case FunctionType(params, result, effects) =>
+          FunctionType(params.map(prune), prune(result), effects)
         case other => other
 
   private final class Checker(moduleName: String, signatures: SignatureEnv):
@@ -339,6 +344,8 @@ object Checker:
           Right(InferResult(TypedUnit(UnitType, Set.empty, span), Set.empty, Set.empty))
         case NameExpr(name, span) =>
           inferName(env, name, span, ctx)
+        case FnExpr(params, returnType, declaredEffects, body, span) =>
+          inferFn(env, params, returnType, declaredEffects, body, span, ctx)
         case CallExpr(target, args, span) =>
           inferCall(env, target, args, span, ctx)
         case BinaryExpr(op, left, right, span) =>
@@ -357,7 +364,65 @@ object Checker:
             case Some(topVal) =>
               Right(InferResult(TypedName(name, topVal.id, ctx.applySubst(topVal.tpe), Set.empty, span), Set.empty, Set.empty))
             case None =>
-              zeroArgCtor(env, name, span, ctx).getOrElse(unknownName(name, span))
+              env.signatures.defs.get(name) match
+                case Some(sig) =>
+                  inferNamedCallableValue(name, sig.id, sig.typeParams, sig.params, sig.result, sig.effects, span, ctx)
+                case None =>
+                  builtinsByName.get(name) match
+                    case Some(sig) =>
+                      inferNamedCallableValue(name, sig.id, Nil, sig.params, sig.result, sig.effects, span, ctx)
+                    case None =>
+                      findCtor(name) match
+                        case Some(sig) if sig.fields.isEmpty =>
+                          zeroArgCtor(env, name, span, ctx).getOrElse(unknownName(name, span))
+                        case Some(sig) =>
+                          inferNamedCallableValue(
+                            name,
+                            sig.id,
+                            sig.typeParams,
+                            sig.fields,
+                            NamedType(sig.enumName, sig.typeParams.map(GenericType.apply)),
+                            Set.empty,
+                            span,
+                            ctx
+                          )
+                        case None =>
+                          unknownName(name, span)
+
+    private def inferFn(
+        env: Env,
+        params: List[Param],
+        returnType: TypeRef,
+        declaredEffects: List[String],
+        body: Expr,
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      val paramTypes = params.map(param => resolveTypeRefStatic(param.tpe, env.currentTypeParams))
+      val expectedReturn = resolveTypeRefStatic(returnType, env.currentTypeParams)
+      val localBindings = params.zip(paramTypes).map { case (param, tpe) =>
+        param.name -> LocalBinding(tpe, localId(env.moduleName, param.name, param.span))
+      }.toMap
+      val fnEnv = env.copy(locals = env.locals ++ localBindings)
+      for
+        inferredBody <- inferExpr(fnEnv, body, ctx)
+        _ <- ctx.unify(inferredBody.expr.tpe, expectedReturn, body.span)
+        _ <- ensureEffectsSubset("fn literal", inferredBody.effects, declaredEffects.toSet, span)
+      yield
+        val finalType = FunctionType(paramTypes.map(ctx.applySubst), ctx.applySubst(expectedReturn), declaredEffects.toSet)
+        InferResult(
+          TypedFn(
+            params,
+            declaredEffects.toSet,
+            inferredBody.effects,
+            normalizeExpr(inferredBody.expr, ctx),
+            finalType,
+            Set.empty,
+            span
+          ),
+          Set.empty,
+          Set.empty
+        )
 
     private def inferCall(
         env: Env,
@@ -366,88 +431,74 @@ object Checker:
         span: Span,
         ctx: TypeContext
     ): Either[VeriqenError, InferResult] =
-      target match
-        case NameExpr(name, targetSpan) =>
-          inferCallByName(env, name, args, Span(targetSpan.start, span.end), ctx)
-        case _ =>
-          Left(
-            VeriqenError(
-              "type.unsupported-call-target",
-              ErrorCategory.Type,
-              "Only named functions and constructors can be called in v0",
-              Some(target.span)
-            )
-          )
-
-    private def inferCallByName(
-        env: Env,
-        name: String,
-        args: List[Expr],
-        span: Span,
-        ctx: TypeContext
-    ): Either[VeriqenError, InferResult] =
-      env.signatures.defs.get(name) match
-        case Some(sig) =>
-          inferCallable(env, name, sig.id, sig.typeParams, sig.params, sig.result, sig.effects, args, span, ctx)
-        case None =>
-          findCtor(name) match
-            case Some(sig) =>
-              inferCallable(
-                env,
-                name,
-                sig.id,
-                sig.typeParams,
-                sig.fields,
-                NamedType(sig.enumName, sig.typeParams.map(GenericType.apply)),
-                Set.empty,
-                args,
-                span,
-                ctx
+      for
+        inferredTarget <- inferExpr(env, target, ctx)
+        targetType = ctx.applySubst(inferredTarget.expr.tpe)
+        functionType <- targetType match
+          case functionType: FunctionType =>
+            Right(functionType)
+          case other =>
+            Left(
+              VeriqenError(
+                "type.not-callable",
+                ErrorCategory.Type,
+                s"Expression of type ${other.render} is not callable",
+                Some(target.span)
               )
-            case None =>
-              builtinsByName.get(name) match
-                case Some(sig) =>
-                  inferCallable(env, name, sig.id, Nil, sig.params, sig.result, sig.effects, args, span, ctx)
-                case None =>
-                  unknownName(name, span)
+            )
+        result <- inferCallable(env, normalizeExpr(inferredTarget.expr, ctx), inferredTarget, functionType, args, span, ctx)
+      yield result
 
-    private def inferCallable(
-        env: Env,
+    private def inferNamedCallableValue(
         name: String,
         targetId: String,
         typeParams: List[String],
         paramTypes: List[Type],
         resultType: Type,
         targetEffects: Set[String],
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      val mapping = typeParams.map(_ -> ctx.freshVar()).toMap
+      val instantiatedParams = paramTypes.map(instantiate(_, mapping))
+      val instantiatedResult = instantiate(resultType, mapping)
+      val functionType = FunctionType(instantiatedParams, instantiatedResult, targetEffects)
+      Right(InferResult(TypedName(name, targetId, ctx.applySubst(functionType), Set.empty, span), Set.empty, Set.empty))
+
+    private def inferCallable(
+        env: Env,
+        normalizedTarget: TypedExpr,
+        inferredTarget: InferResult,
+        functionType: FunctionType,
         args: List[Expr],
         span: Span,
         ctx: TypeContext
     ): Either[VeriqenError, InferResult] =
-      if args.length != paramTypes.length then
+      if args.length != functionType.params.length then
         Left(
           VeriqenError(
             "type.arity-mismatch",
             ErrorCategory.Type,
-            s"$name expects ${paramTypes.length} arguments but got ${args.length}",
+            s"Callable expects ${functionType.params.length} arguments but got ${args.length}",
             Some(span)
           )
         )
       else
-        val mapping = typeParams.map(_ -> ctx.freshVar()).toMap
-        val instantiatedParams = paramTypes.map(instantiate(_, mapping))
-        val instantiatedResult = instantiate(resultType, mapping)
         inferArgs(env, args, ctx).flatMap { inferredArgs =>
-          val argPairs = inferredArgs.map(_.expr.tpe).zip(instantiatedParams)
+          val argPairs = inferredArgs.map(_.expr.tpe).zip(functionType.params)
           argPairs.foldLeft[Either[VeriqenError, Unit]](Right(())) {
             case (Right(_), (actual, expected)) => ctx.unify(actual, expected, span)
             case (left @ Left(_), _) => left
           }.map { _ =>
             val normalizedArgs = inferredArgs.map(r => normalizeExpr(r.expr, ctx))
             val argEffects = inferredArgs.flatMap(_.effects).toSet
-            val allEffects = argEffects ++ targetEffects
-            val allCallees = inferredArgs.flatMap(_.callees).toSet + targetId
+            val allEffects = inferredTarget.effects ++ argEffects ++ functionType.effects
+            val targetId = normalizedTarget match
+              case TypedName(_, resolvedId, _, _, _) => Some(resolvedId)
+              case _ => None
+            val allCallees = inferredTarget.callees ++ inferredArgs.flatMap(_.callees).toSet ++ targetId.toSet
             InferResult(
-              TypedCall(name, targetId, normalizedArgs, ctx.applySubst(instantiatedResult), allEffects, span),
+              TypedCall(normalizedTarget, targetId, normalizedArgs, ctx.applySubst(functionType.result), allEffects, span),
               allEffects,
               allCallees
             )
@@ -745,8 +796,10 @@ object Checker:
           TypedUnit(ctx.applySubst(tpe), effects, span)
         case TypedName(name, resolvedId, tpe, effects, span) =>
           TypedName(name, resolvedId, ctx.applySubst(tpe), effects, span)
+        case TypedFn(params, declaredEffects, inferredEffects, body, tpe, effects, span) =>
+          TypedFn(params, declaredEffects, inferredEffects, normalizeExpr(body, ctx), ctx.applySubst(tpe), effects, span)
         case TypedCall(target, targetId, args, tpe, effects, span) =>
-          TypedCall(target, targetId, args.map(normalizeExpr(_, ctx)), ctx.applySubst(tpe), effects, span)
+          TypedCall(normalizeExpr(target, ctx), targetId, args.map(normalizeExpr(_, ctx)), ctx.applySubst(tpe), effects, span)
         case TypedBinary(op, left, right, tpe, effects, span) =>
           TypedBinary(op, normalizeExpr(left, ctx), normalizeExpr(right, ctx), ctx.applySubst(tpe), effects, span)
         case TypedBlock(statements, result, tpe, effects, span) =>
@@ -786,6 +839,8 @@ object Checker:
     private def instantiate(tpe: Type, mapping: Map[String, Type]): Type =
       tpe match
         case GenericType(name) => mapping.getOrElse(name, tpe)
+        case FunctionType(params, result, effects) =>
+          FunctionType(params.map(instantiate(_, mapping)), instantiate(result, mapping), effects)
         case NamedType(name, args) => NamedType(name, args.map(instantiate(_, mapping)))
         case other => other
 

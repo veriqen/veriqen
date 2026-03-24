@@ -307,6 +307,8 @@ object Parser:
 
     private def parsePrimary(): Either[VeriqenError, Expr] =
       current.kind match
+        case Fn =>
+          parseFnExpr()
         case IntLit =>
           val tok = expect(IntLit)
           Right(IntExpr(tok.lexeme.toInt, tok.span))
@@ -336,6 +338,18 @@ object Parser:
           parseBlock()
         case _ =>
           Left(unexpected("expression"))
+
+    private def parseFnExpr(): Either[VeriqenError, Expr] =
+      val start = expect(Fn)
+      for
+        _ <- expectEither(LParen, "parameter list")
+        params <- parseParams()
+        _ <- expectEither(Colon, "return type separator")
+        returnType <- parseTypeRef()
+        effects <- parseOptionalEffects()
+        _ = skipSeparators()
+        body <- parseBlock()
+      yield FnExpr(params, returnType, effects, body, Span(start.span.start, body.span.end))
 
     private def parseBlock(): Either[VeriqenError, Expr] =
       val start = expect(LBrace)

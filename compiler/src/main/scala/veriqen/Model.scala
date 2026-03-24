@@ -103,6 +103,13 @@ final case class StringExpr(value: String, span: Span) extends Expr
 final case class BoolExpr(value: Boolean, span: Span) extends Expr
 final case class UnitExpr(span: Span) extends Expr
 final case class NameExpr(name: String, span: Span) extends Expr
+final case class FnExpr(
+    params: List[Param],
+    returnType: TypeRef,
+    declaredEffects: List[String],
+    body: Expr,
+    span: Span
+) extends Expr
 final case class CallExpr(target: Expr, args: List[Expr], span: Span) extends Expr
 final case class BinaryExpr(op: String, left: Expr, right: Expr, span: Span) extends Expr
 final case class BlockExpr(statements: List[ValStmt], result: Expr, span: Span) extends Expr
@@ -124,6 +131,14 @@ case object BoolType extends Type:
 
 case object UnitType extends Type:
   def render: String = "Unit"
+
+final case class FunctionType(params: List[Type], result: Type, effects: Set[String]) extends Type:
+  def render: String =
+    val paramsRendered = params.map(_.render).mkString(", ")
+    val effectSuffix =
+      if effects.isEmpty then ""
+      else s" effects [${effects.toList.sorted.mkString(", ")}]"
+    s"fn($paramsRendered): ${result.render}$effectSuffix"
 
 final case class NamedType(name: String, args: List[Type]) extends Type:
   def render: String =
@@ -195,9 +210,46 @@ final case class TypedName(name: String, resolvedId: String, tpe: Type, effects:
       "span" -> span.toJson
     )
 
+final case class TypedFn(
+    params: List[Param],
+    declaredEffects: Set[String],
+    inferredEffects: Set[String],
+    body: TypedExpr,
+    tpe: Type,
+    effects: Set[String],
+    span: Span
+) extends TypedExpr:
+  def toJson: Json =
+    val renderedParams =
+      tpe match
+        case FunctionType(paramTypes, _, _) if paramTypes.length == params.length =>
+          params.zip(paramTypes).map { case (param, paramType) =>
+            Json.obj(
+              "name" -> Json.str(param.name),
+              "type" -> Json.str(paramType.render)
+            )
+          }
+        case _ =>
+          params.map(param =>
+            Json.obj(
+              "name" -> Json.str(param.name),
+              "type" -> Json.str(Checker.resolveTypeRefStatic(param.tpe, Set.empty).render)
+            )
+          )
+    Json.obj(
+      "node" -> Json.str("fn"),
+      "params" -> Json.arr(renderedParams*),
+      "declaredEffects" -> Json.arr(declaredEffects.toList.sorted.map(Json.str)*),
+      "inferredEffects" -> Json.arr(inferredEffects.toList.sorted.map(Json.str)*),
+      "body" -> body.toJson,
+      "type" -> Json.str(tpe.render),
+      "effects" -> Json.arr(effects.toList.sorted.map(Json.str)*),
+      "span" -> span.toJson
+    )
+
 final case class TypedCall(
-    target: String,
-    targetId: String,
+    target: TypedExpr,
+    targetId: Option[String],
     args: List[TypedExpr],
     tpe: Type,
     effects: Set[String],
@@ -206,8 +258,8 @@ final case class TypedCall(
   def toJson: Json =
     Json.obj(
       "node" -> Json.str("call"),
-      "target" -> Json.str(target),
-      "targetId" -> Json.str(targetId),
+      "target" -> target.toJson,
+      "targetId" -> targetId.map(Json.str).getOrElse(Json.nul),
       "args" -> Json.arr(args.map(_.toJson)*),
       "type" -> Json.str(tpe.render),
       "effects" -> Json.arr(effects.toList.sorted.map(Json.str)*),
@@ -387,3 +439,20 @@ case object UnitValue extends Value:
 final case class EnumValue(name: String, fields: List[Value]) extends Value:
   def render: String =
     if fields.isEmpty then name else s"$name(${fields.map(_.render).mkString(", ")})"
+
+final case class DefValue(name: String, entityId: String, arity: Int) extends Value:
+  def render: String = s"<fn $name>"
+
+final case class BuiltinValue(name: String, entityId: String, arity: Int) extends Value:
+  def render: String = s"<builtin $name>"
+
+final case class ConstructorFnValue(name: String, entityId: String, arity: Int) extends Value:
+  def render: String = s"<ctor $name>"
+
+final case class ClosureValue(
+    params: List[String],
+    body: TypedExpr,
+    captured: Map[String, Value],
+    declaredEffects: Set[String]
+) extends Value:
+  def render: String = "<fn>"

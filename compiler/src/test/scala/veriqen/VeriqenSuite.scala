@@ -47,6 +47,18 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"string_io","result":"hello!","output":["hello"]}""")
   }
 
+  test("first-class fn literals run end-to-end") {
+    val result = Main.dispatch(List("run", ok("fn_literal").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"fn_literal","result":"42","output":[]}""")
+  }
+
+  test("closures capture surrounding local values") {
+    val result = Main.dispatch(List("run", ok("closure_capture").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"closure_capture","result":"42","output":[]}""")
+  }
+
   test("use imports allow cross-file function calls") {
     val workspace = createImportedWorkspace()
     val result = Main.dispatch(List("run", workspace.resolve("main.veri").toString))
@@ -109,6 +121,14 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains(""""node":"string""""))
     assert(json.contains("\"value\":\"hello\""))
+  }
+
+  test("inspect ast exposes fn literal nodes") {
+    val result = Main.dispatch(List("inspect", ok("fn_literal").toString, "--stage", "ast", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains(""""node":"fn-literal""""))
+    assert(json.contains(""""params":[{"name":"value""""))
   }
 
   test("inspect ast exposes use declarations") {

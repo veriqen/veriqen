@@ -42,6 +42,18 @@ object Interpreter:
     val output: mutable.ListBuffer[String] = mutable.ListBuffer.empty
     private val defs = program.flatMap(_.typedDefs).map(definition => definition.entityId -> definition).toMap
     private val vals = program.flatMap(_.typedVals).map(value => value.entityId -> value).toMap
+    private val ctors = program.flatMap { checkedModule =>
+      checkedModule.module.enums.flatMap { enumDef =>
+        enumDef.cases.map(enumCase =>
+          Checker.ctorId(checkedModule.module.name, enumDef.name, enumCase.name) -> (enumCase.name, enumCase.fields.length)
+        )
+      }
+    }.toMap
+    private val builtins =
+      Map(
+        "builtin::printInt" -> BuiltinValue("printInt", "builtin::printInt", 1),
+        "builtin::printString" -> BuiltinValue("printString", "builtin::printString", 1)
+      )
     private val cachedVals = mutable.Map.empty[String, Value]
 
     def evalDef(id: String, args: List[Value]): Either[VeriqenError, Value] =
@@ -80,7 +92,37 @@ object Interpreter:
             case Some(value) => Right(value)
             case None =>
               if resolvedId.startsWith("val::") then evalTopVal(resolvedId)
-              else if resolvedId.startsWith("ctor::") then Right(EnumValue(name, Nil))
+              else if resolvedId.startsWith("def::") then
+                defs.get(resolvedId).map(definition => DefValue(name, resolvedId, definition.params.length)).toRight(
+                  VeriqenError(
+                    "runtime.unknown-definition",
+                    ErrorCategory.Runtime,
+                    s"Unknown definition id '$resolvedId'",
+                    None
+                  )
+                )
+              else if resolvedId.startsWith("builtin::") then
+                builtins.get(resolvedId).toRight(
+                  VeriqenError(
+                    "runtime.invalid-builtin",
+                    ErrorCategory.Runtime,
+                    s"Unknown builtin '$resolvedId'",
+                    None
+                  )
+                )
+              else if resolvedId.startsWith("ctor::") then
+                ctors.get(resolvedId) match
+                  case Some((ctorName, 0)) => Right(EnumValue(ctorName, Nil))
+                  case Some((ctorName, arity)) => Right(ConstructorFnValue(ctorName, resolvedId, arity))
+                  case None =>
+                    Left(
+                      VeriqenError(
+                        "runtime.unknown-constructor",
+                        ErrorCategory.Runtime,
+                        s"Unknown constructor id '$resolvedId'",
+                        None
+                      )
+                    )
               else
                 Left(
                   VeriqenError(
@@ -90,50 +132,14 @@ object Interpreter:
                     None
                   )
                 )
-        case TypedCall(target, targetId, args, _, _, _) =>
-          evalArgs(args, locals).flatMap { evaluatedArgs =>
-            if targetId == "builtin::printInt" then
-              evaluatedArgs match
-                case List(IntValue(value)) =>
-                  output += value.toString
-                  Right(UnitValue)
-                case _ =>
-                  Left(
-                    VeriqenError(
-                      "runtime.invalid-builtin",
-                      ErrorCategory.Runtime,
-                      "printInt expects one Int argument",
-                      None
-                    )
-                  )
-            else if targetId == "builtin::printString" then
-              evaluatedArgs match
-                case List(StringValue(value)) =>
-                  output += value
-                  Right(UnitValue)
-                case _ =>
-                  Left(
-                    VeriqenError(
-                      "runtime.invalid-builtin",
-                      ErrorCategory.Runtime,
-                      "printString expects one String argument",
-                      None
-                    )
-                  )
-            else if targetId.startsWith("ctor::") then
-              Right(EnumValue(target, evaluatedArgs))
-            else if targetId.startsWith("def::") then
-              evalDef(targetId, evaluatedArgs)
-            else
-              Left(
-                VeriqenError(
-                  "runtime.unsupported-call",
-                  ErrorCategory.Runtime,
-                  s"Unsupported runtime call target '$targetId'",
-                  None
-                )
-              )
-          }
+        case TypedFn(params, declaredEffects, _, body, _, _, _) =>
+          Right(ClosureValue(params.map(_.name), body, locals, declaredEffects))
+        case TypedCall(target, _, args, _, _, _) =>
+          for
+            targetValue <- eval(target, locals)
+            evaluatedArgs <- evalArgs(args, locals)
+            result <- applyCallable(targetValue, evaluatedArgs)
+          yield result
         case TypedBinary(op, left, right, _, _, _) =>
           for
             leftValue <- eval(left, locals)
@@ -173,6 +179,87 @@ object Interpreter:
         case (Right(acc), expr) => eval(expr, locals).map(acc :+ _)
         case (left @ Left(_), _) => left
       }
+
+    private def applyCallable(target: Value, args: List[Value]): Either[VeriqenError, Value] =
+      target match
+        case DefValue(name, entityId, arity) =>
+          if arity != args.length then
+            Left(
+              VeriqenError(
+                "runtime.arity-mismatch",
+                ErrorCategory.Runtime,
+                s"$name expected $arity arguments but got ${args.length}",
+                None
+              )
+            )
+          else evalDef(entityId, args)
+        case BuiltinValue(name, _, 1) =>
+          (name, args) match
+            case ("printInt", List(IntValue(value))) =>
+              output += value.toString
+              Right(UnitValue)
+            case ("printString", List(StringValue(value))) =>
+              output += value
+              Right(UnitValue)
+            case ("printInt", _) =>
+              Left(
+                VeriqenError(
+                  "runtime.invalid-builtin",
+                  ErrorCategory.Runtime,
+                  "printInt expects one Int argument",
+                  None
+                )
+              )
+            case ("printString", _) =>
+              Left(
+                VeriqenError(
+                  "runtime.invalid-builtin",
+                  ErrorCategory.Runtime,
+                  "printString expects one String argument",
+                  None
+                )
+              )
+            case _ =>
+              Left(
+                VeriqenError(
+                  "runtime.invalid-builtin",
+                  ErrorCategory.Runtime,
+                  s"Unknown builtin '$name'",
+                  None
+                )
+              )
+        case ConstructorFnValue(name, _, arity) =>
+          if arity != args.length then
+            Left(
+              VeriqenError(
+                "runtime.arity-mismatch",
+                ErrorCategory.Runtime,
+                s"$name expected $arity arguments but got ${args.length}",
+                None
+              )
+            )
+          else Right(EnumValue(name, args))
+        case ClosureValue(params, body, captured, _) =>
+          if params.length != args.length then
+            Left(
+              VeriqenError(
+                "runtime.arity-mismatch",
+                ErrorCategory.Runtime,
+                s"fn expected ${params.length} arguments but got ${args.length}",
+                None
+              )
+            )
+          else
+            eval(body, captured ++ params.zip(args))
+        case other =>
+          Left(
+            VeriqenError(
+              "runtime.not-callable",
+              ErrorCategory.Runtime,
+              s"Value '${other.render}' is not callable",
+              None
+            )
+          )
 
     private def evalBinary(op: String, left: Value, right: Value): Either[VeriqenError, Value] =
       (op, left, right) match

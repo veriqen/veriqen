@@ -158,6 +158,22 @@ object Inspector:
         Json.obj("node" -> Json.str("unit"), "span" -> span.toJson)
       case NameExpr(name, span) =>
         Json.obj("node" -> Json.str("name"), "name" -> Json.str(name), "span" -> span.toJson)
+      case FnExpr(params, returnType, declaredEffects, body, span) =>
+        Json.obj(
+          "node" -> Json.str("fn-literal"),
+          "params" -> Json.arr(
+            params.map(param =>
+              Json.obj(
+                "name" -> Json.str(param.name),
+                "type" -> typeRefToJson(param.tpe)
+              )
+            )*
+          ),
+          "returnType" -> typeRefToJson(returnType),
+          "effects" -> Json.arr(declaredEffects.map(Json.str)*),
+          "body" -> exprToJson(body),
+          "span" -> span.toJson
+        )
       case CallExpr(target, args, span) =>
         Json.obj(
           "node" -> Json.str("call"),

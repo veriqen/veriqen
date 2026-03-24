@@ -1,0 +1,7 @@
+fn main(): Int {
+  val base = 40
+  val addBase = fn(value: Int): Int {
+    value + base
+  }
+  addBase(2)
+}

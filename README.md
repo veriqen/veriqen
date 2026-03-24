@@ -83,6 +83,7 @@ Run commands through the repository-local launcher:
 ./veriqen check examples/pure_identity.veri
 ./veriqen run examples/io_main.veri
 ./veriqen run examples/string_io.veri
+./veriqen run examples/closure_capture.veri
 ./veriqen run examples/use_main.veri
 ./veriqen run examples/use_option_main.veri
 ./veriqen inspect examples/use_option_main.veri --stage modules --format json
@@ -140,8 +141,9 @@ validation.
 Language-core note: maintenance substrate work is not the whole project. The bootstrap
 implementation now also ratchets the actual language core forward through canonical
 `fn`-based declarations, `String` literals plus `String` concatenation / `printString`,
-static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor coverage, and
-minimal multi-file module loading through explicit sibling `use` declarations.
+first-class `fn` literals with lexical closure capture, static match exhaustiveness
+checks for `Bool`, `Unit`, and enum constructor coverage, and minimal multi-file module
+loading through explicit sibling `use` declarations.
 
 Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
 slice intentionally keeps module loading direct and explicit: no wildcard imports, no

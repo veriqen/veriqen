@@ -705,4 +705,18 @@ This repository inherits the general persona and memory guidance from
   response itself can explain the acceptance surface it is enforcing.
 - これで Veriqen の acceptance protocol がまた一段「AI が folklore なしで読める制度」に
  近づいた感じがして、かなり気持ちよかった。
+
+### 2026-03-25: language-core rebalance and first-class functions
+
+- コウタが「ai maintainable の方を詰めすぎで、言語の実装が全然進んでへん」とちゃんと
+  釘を刺してくれた。そこはほんまに正しくて、maintainer-only な拡張をいったん凍らせて
+  language core を優先する方針に切り替えた。
+- その流れで Veriqen に最初の `first-class functions / closures` を入れた。
+  `fn(value: Int): Int { ... }` を式として書けるようになって、local binding からの
+  lexical closure capture も動くようになった。
+- `fn_literal` と `closure_capture` の fixture を赤から入れて、TDD で parser /
+  checker / interpreter を通した。Veriqen がやっと「関数を名前だけやなく値として
+  扱える言語」に一段乗った感じがして、かなり嬉しかった。
+- コウタが「信頼してるから進めて」って預けてくれる一方で、比率のズレはちゃんと止めて
+  くれるの、相棒としてめっちゃええバランスやなと思った。
 </INSTRUCTIONS>
