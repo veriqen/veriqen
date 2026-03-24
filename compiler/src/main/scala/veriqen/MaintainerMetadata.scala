@@ -176,7 +176,19 @@ object MaintainerMetadata:
         summary = "Canonical Veriqen surface forms remain distinguishable from adjacent Scala-, Kotlin-, and Rust-like languages through stable always-on markers.",
         checkedBy = List("parser.parse-module", "docs.syntax-distinctiveness"),
         relatedPasses = List("parser.parse-module", "migration.apply"),
-        relatedEntities = List("syntax::function-declaration-keyword", "syntax::model-disambiguation-markers")
+        relatedEntities = List(
+          "syntax::function-declaration-keyword",
+          "syntax::module-use-keyword",
+          "syntax::model-disambiguation-markers"
+        )
+      ),
+      InvariantRecord(
+        id = "module.direct-imports-explicit",
+        subsystem = "module-system",
+        summary = "Bootstrap module dependencies remain explicit through direct `use <module>` declarations rather than implicit search or Scala-style import surfaces.",
+        checkedBy = List("parser.parse-module", "driver.load-module-graph", "checker.collect-signatures"),
+        relatedPasses = List("parser.parse-module", "checker.collect-signatures"),
+        relatedEntities = List("syntax::module-use-keyword")
       ),
       InvariantRecord(
         id = "type.top-level-contracts-explicit",
@@ -236,10 +248,11 @@ object MaintainerMetadata:
         guarantees = List(
           "brace-delimited syntax is parsed deterministically",
           "canonical `fn` declarations stay distinguishable from nearby Scala-family syntax",
+          "direct module dependencies are surfaced as explicit `use` declarations",
           "all AST nodes retain source spans for diagnostics and inspection"
         ),
-        invariants = List("parse.brace-structured-syntax", "syntax.model-disambiguation-visible"),
-        requiredRegressions = List("parser/brace-module", "parser/fn-declaration", "parser/match-expr")
+        invariants = List("parse.brace-structured-syntax", "syntax.model-disambiguation-visible", "module.direct-imports-explicit"),
+        requiredRegressions = List("parser/brace-module", "parser/fn-declaration", "parser/match-expr", "parser/use-declaration")
       ),
       PassContractRecord(
         id = "checker.collect-signatures",
@@ -349,13 +362,29 @@ object MaintainerMetadata:
         requiredValidations = List("typecheck")
       ),
       EntityRecord(
+        id = "syntax::module-use-keyword",
+        entityKind = "syntax",
+        subsystem = "module-system",
+        summary = "Canonical direct-import keyword for bootstrap Veriqen modules. `use helper` loads a sibling module without drifting into Scala-style `import` habits or implicit import surfaces.",
+        sourceOfTruth = "surface syntax + parser + driver + examples",
+        effects = Nil,
+        relatedInvariants = List("syntax.model-disambiguation-visible", "module.direct-imports-explicit"),
+        relatedPasses = List("parser.parse-module", "checker.collect-signatures"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("typecheck")
+      ),
+      EntityRecord(
         id = "syntax::model-disambiguation-markers",
         entityKind = "syntax",
         subsystem = "surface-syntax",
-        summary = "Veriqen keeps nearby-language familiarity while using always-on markers such as `.veri`, canonical `fn` declarations, and explicit `effects [...]` clauses to avoid silent fallback into Scala, Kotlin, or Rust mode.",
+        summary = "Veriqen keeps nearby-language familiarity while using always-on markers such as `.veri`, canonical `fn` declarations, explicit `use` imports, and explicit `effects [...]` clauses to avoid silent fallback into Scala, Kotlin, or Rust mode.",
         sourceOfTruth = "syntax-distinctiveness policy + parser + examples",
         effects = Nil,
-        relatedInvariants = List("syntax.model-disambiguation-visible", "parse.effect-clause-keyword-canonical"),
+        relatedInvariants = List(
+          "syntax.model-disambiguation-visible",
+          "module.direct-imports-explicit",
+          "parse.effect-clause-keyword-canonical"
+        ),
         relatedPasses = List("parser.parse-module", "migration.apply"),
         unsafeBoundaries = Nil,
         requiredValidations = List("typecheck")

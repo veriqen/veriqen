@@ -6,15 +6,33 @@ import scala.util.boundary.break
 
 object Checker:
   def check(module: Module): Either[VeriqenError, CheckedModule] =
-    val collector = new Collector(module.name)
+    checkProgram(List(module)).flatMap(_.find(_.module.name == module.name).toRight {
+      VeriqenError("type.module-not-checked", ErrorCategory.Type, s"Module '${module.name}' was not checked", None)
+    })
+
+  def checkProgram(modules: List[Module]): Either[VeriqenError, List[CheckedModule]] =
     for
-      signatureEnv <- collector.collect(module)
-      checker = new Checker(module.name, signatureEnv)
-      typedVals <- checker.checkTopVals(module.vals)
-      typedDefs <- checker.checkDefs(module.defs)
-      entities = collector.entities ++ typedVals.map(tv => Entity("val", tv.name, tv.entityId, module.name, tv.tpe.render, Set.empty)) ++
-        typedDefs.map(td => Entity("def", td.name, td.entityId, module.name, td.returnType.render, td.declaredEffects))
-    yield CheckedModule(module, typedDefs, typedVals, entities)
+      collected <- modules.foldLeft[Either[VeriqenError, List[CollectedModule]]](Right(Nil)) {
+        case (Right(acc), module) => collectModule(module).map(acc :+ _)
+        case (left @ Left(_), _) => left
+      }
+      envByModule = collected.map(item => item.module.name -> item.localEnv).toMap
+      checked <- collected.foldLeft[Either[VeriqenError, List[CheckedModule]]](Right(Nil)) {
+        case (Right(acc), collectedModule) =>
+          for
+            signatureEnv <- accessibleEnv(collectedModule.module, collectedModule.localEnv, envByModule)
+            checker = new Checker(collectedModule.module.name, signatureEnv)
+            typedVals <- checker.checkTopVals(collectedModule.module.vals)
+            typedDefs <- checker.checkDefs(collectedModule.module.defs)
+            entities = collectedModule.entities ++
+              typedVals.map(tv => Entity("val", tv.name, tv.entityId, collectedModule.module.name, tv.tpe.render, Set.empty)) ++
+              typedDefs.map(td =>
+                Entity("def", td.name, td.entityId, collectedModule.module.name, td.returnType.render, td.declaredEffects)
+              )
+          yield acc :+ CheckedModule(collectedModule.module, typedDefs, typedVals, entities)
+        case (left @ Left(_), _) => left
+      }
+    yield checked
 
   def resolveTypeRefStatic(typeRef: TypeRef, typeParams: Set[String]): Type =
     typeRef.name match
@@ -36,6 +54,8 @@ object Checker:
       vals: Map[String, ValSig],
       builtins: Map[String, BuiltinSig]
   )
+
+  private final case class CollectedModule(module: Module, localEnv: SignatureEnv, entities: List[Entity])
 
   private final class Collector(moduleName: String):
     private val entityBuffer = mutable.ListBuffer.empty[Entity]
@@ -104,6 +124,51 @@ object Checker:
         s"Duplicate $kind '$name'",
         Some(span)
       )
+
+  private def collectModule(module: Module): Either[VeriqenError, CollectedModule] =
+    val collector = new Collector(module.name)
+    collector.collect(module).map(localEnv => CollectedModule(module, localEnv, collector.entities))
+
+  private def accessibleEnv(
+      module: Module,
+      localEnv: SignatureEnv,
+      envByModule: Map[String, SignatureEnv]
+  ): Either[VeriqenError, SignatureEnv] =
+    module.uses.foldLeft[Either[VeriqenError, SignatureEnv]](Right(localEnv)) { (acc, useDecl) =>
+      for
+        current <- acc
+        imported <- envByModule.get(useDecl.moduleName).toRight(
+          VeriqenError(
+            "module.import-not-found",
+            ErrorCategory.Type,
+            s"Imported module '${useDecl.moduleName}' was not loaded",
+            Some(useDecl.span)
+          )
+        )
+        mergedEnums <- mergeNamedMap("enum", current.enums, imported.enums, useDecl)
+        mergedDefs <- mergeNamedMap("definition", current.defs, imported.defs, useDecl)
+        mergedVals <- mergeNamedMap("top-level value", current.vals, imported.vals, useDecl)
+      yield SignatureEnv(mergedEnums, mergedDefs, mergedVals, current.builtins)
+    }
+
+  private def mergeNamedMap[A](
+      kind: String,
+      current: Map[String, A],
+      imported: Map[String, A],
+      useDecl: UseDecl
+  ): Either[VeriqenError, Map[String, A]] =
+    imported.keys.find(current.contains) match
+      case Some(conflict) =>
+        Left(
+          VeriqenError(
+            "type.ambiguous-import",
+            ErrorCategory.Type,
+            s"Importing module '${useDecl.moduleName}' introduces conflicting $kind '$conflict'",
+            Some(useDecl.span)
+          )
+        )
+      case None =>
+        Right(current ++ imported)
 
   private final case class LocalBinding(tpe: Type, id: String)
   private final case class Env(

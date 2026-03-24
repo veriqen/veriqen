@@ -1,0 +1,5 @@
+use helper_answer
+
+fn main(): Int {
+  answer()
+}

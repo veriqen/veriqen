@@ -47,6 +47,27 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"string_io","result":"hello!","output":["hello"]}""")
   }
 
+  test("use imports allow cross-file function calls") {
+    val workspace = createImportedWorkspace()
+    val result = Main.dispatch(List("run", workspace.resolve("main.veri").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"main","result":"42","output":[]}""")
+  }
+
+  test("use imports allow cross-file top-level values") {
+    val workspace = createImportedValWorkspace()
+    val result = Main.dispatch(List("run", workspace.resolve("main.veri").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"main","result":"42","output":[]}""")
+  }
+
+  test("use imports allow cross-file enum construction and match") {
+    val workspace = createImportedEnumWorkspace()
+    val result = Main.dispatch(List("run", workspace.resolve("main.veri").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"main","result":"42","output":[]}""")
+  }
+
   test("legacy def syntax is rejected") {
     val source = Files.createTempFile("veriqen-legacy-def-", ".veri")
     source.toFile.deleteOnExit()
@@ -90,6 +111,15 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"value\":\"hello\""))
   }
 
+  test("inspect ast exposes use declarations") {
+    val workspace = createImportedWorkspace()
+    val result = Main.dispatch(List("inspect", workspace.resolve("main.veri").toString, "--stage", "ast", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains(""""node":"use""""))
+    assert(json.contains(""""module":"helper""""))
+  }
+
   test("inspect effects shows declared and inferred sets") {
     val result = Main.dispatch(List("inspect", ok("io_main").toString, "--stage", "effects", "--format", "json"))
     assert(result.isRight)
@@ -112,6 +142,26 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("effect.undeclared-effect"))
     assert(error.contains("\"category\":\"effect\""))
+  }
+
+  test("missing imported module is rejected") {
+    val workspace = Files.createTempDirectory("veriqen-missing-import-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use helper
+        |
+        |fn main(): Int {
+        |  answer()
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(List("check", workspace.resolve("main.veri").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("module.import-not-found"))
+    assert(error.contains("\"category\":\"type\""))
   }
 
   test("non-exhaustive bool match is rejected statically") {
@@ -302,6 +352,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"entity_id\":\"syntax::function-declaration-keyword\""))
     assert(json.contains("`fn` keyword"))
     assert(json.contains("syntax.model-disambiguation-visible"))
+  }
+
+  test("query entity returns canonical syntax metadata for use declarations") {
+    val result = Main.dispatch(List("query", "entity", "syntax::module-use-keyword", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity\""))
+    assert(json.contains("\"entity_id\":\"syntax::module-use-keyword\""))
+    assert(json.contains("Canonical direct-import keyword"))
+    assert(json.contains("Scala-style `import`"))
   }
 
   test("query validation returns validation metadata") {
@@ -797,6 +857,79 @@ class VeriqenSuite extends munit.FunSuite:
         |  val answer = 41 + 1;
         |  val ignored = printInt(answer);
         |  answer
+        |}
+        |""".stripMargin
+    )
+    workspace
+
+  private def createImportedWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-import-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use helper
+        |
+        |fn main(): Int {
+        |  answer()
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("helper.veri"),
+      """fn answer(): Int {
+        |  42
+        |}
+        |""".stripMargin
+    )
+    workspace
+
+  private def createImportedValWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-import-val-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use helper
+        |
+        |fn main(): Int {
+        |  answer
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("helper.veri"),
+      """val answer: Int = 42
+        |""".stripMargin
+    )
+    workspace
+
+  private def createImportedEnumWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-import-enum-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use helper
+        |
+        |fn unwrap(value: Option[Int]): Int {
+        |  value match {
+        |    case Some(inner) => inner
+        |    case None => 0
+        |  }
+        |}
+        |
+        |fn main(): Int {
+        |  unwrap(makeAnswer())
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("helper.veri"),
+      """enum Option[T] {
+        |  case Some(value: T)
+        |  case None
+        |}
+        |
+        |fn makeAnswer(): Option[Int] {
+        |  Some(42)
         |}
         |""".stripMargin
     )

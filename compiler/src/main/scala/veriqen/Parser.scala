@@ -15,14 +15,24 @@ object Parser:
 
     def parseModule(): Either[VeriqenError, Module] =
       val start = current.span.start
+      val uses = scala.collection.mutable.ListBuffer.empty[UseDecl]
       val items = scala.collection.mutable.ListBuffer.empty[TopLevel]
       skipSeparators()
+      while at(Use) do
+        parseUse() match
+          case Left(error) => return Left(error)
+          case Right(useDecl) => uses += useDecl
+        skipSeparators()
       while !at(Eof) do
         parseTopLevel() match
           case Left(error) => return Left(error)
           case Right(item) => items += item
         skipSeparators()
-      Right(Module(moduleName, items.toList, Span(start, current.span.end)))
+      Right(Module(moduleName, uses.toList, items.toList, Span(start, current.span.end)))
+
+    private def parseUse(): Either[VeriqenError, UseDecl] =
+      val start = expect(Use)
+      expectIdent("module name").map(name => UseDecl(name.lexeme, Span(start.span.start, name.span.end)))
 
     private def parseTopLevel(): Either[VeriqenError, TopLevel] =
       current.kind match

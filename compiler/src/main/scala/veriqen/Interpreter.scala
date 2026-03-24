@@ -14,7 +14,7 @@ final case class RunResult(module: String, result: Value, output: List[String]):
     )
 
 object Interpreter:
-  def run(module: CheckedModule): Either[VeriqenError, RunResult] =
+  def run(module: CheckedModule, program: List[CheckedModule]): Either[VeriqenError, RunResult] =
     module.typedDefs.find(_.name == "main") match
       case None =>
         Left(
@@ -35,13 +35,13 @@ object Interpreter:
           )
         )
       case Some(mainDef) =>
-        val runtime = new Runtime(module)
+        val runtime = new Runtime(program)
         runtime.evalDef(mainDef.entityId, Nil).map(value => RunResult(module.module.name, value, runtime.output.toList))
 
-  private final class Runtime(module: CheckedModule):
+  private final class Runtime(program: List[CheckedModule]):
     val output: mutable.ListBuffer[String] = mutable.ListBuffer.empty
-    private val defs = module.typedDefs.map(definition => definition.entityId -> definition).toMap
-    private val vals = module.typedVals.map(value => value.entityId -> value).toMap
+    private val defs = program.flatMap(_.typedDefs).map(definition => definition.entityId -> definition).toMap
+    private val vals = program.flatMap(_.typedVals).map(value => value.entityId -> value).toMap
     private val cachedVals = mutable.Map.empty[String, Value]
 
     def evalDef(id: String, args: List[Value]): Either[VeriqenError, Value] =

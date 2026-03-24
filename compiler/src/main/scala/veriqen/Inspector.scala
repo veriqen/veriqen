@@ -58,7 +58,15 @@ object Inspector:
   private def moduleToJson(module: Module): Json =
     Json.obj(
       "name" -> Json.str(module.name),
+      "uses" -> Json.arr(module.uses.map(useToJson)*),
       "items" -> Json.arr(module.items.map(topLevelToJson)*)
+    )
+
+  private def useToJson(useDecl: UseDecl): Json =
+    Json.obj(
+      "node" -> Json.str("use"),
+      "module" -> Json.str(useDecl.moduleName),
+      "span" -> useDecl.span.toJson
     )
 
   private def topLevelToJson(item: TopLevel): Json =

@@ -44,7 +44,9 @@ sealed trait TopLevel:
   def name: String
   def span: Span
 
-final case class Module(name: String, items: List[TopLevel], span: Span):
+final case class UseDecl(moduleName: String, span: Span)
+
+final case class Module(name: String, uses: List[UseDecl], items: List[TopLevel], span: Span):
   def enums: List[EnumDef] = items.collect { case e: EnumDef => e }
   def defs: List[DefDef] = items.collect { case d: DefDef => d }
   def vals: List[TopValDef] = items.collect { case v: TopValDef => v }

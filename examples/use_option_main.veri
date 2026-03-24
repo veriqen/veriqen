@@ -1,0 +1,12 @@
+use helper_option
+
+fn unwrap(value: Option[Int]): Int {
+  value match {
+    case Some(inner) => inner
+    case None => 0
+  }
+}
+
+fn main(): Int {
+  unwrap(makeAnswer())
+}

@@ -53,6 +53,8 @@ substrate matures.
 Bootstrap ratchets already in place now include:
 
 - canonical `fn`-based function declarations,
+- `String` literals plus string concatenation / `printString`,
+- explicit sibling-module loading through `use <module>`,
 - and static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor
   coverage.
 

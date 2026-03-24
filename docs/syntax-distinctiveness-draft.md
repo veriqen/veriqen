@@ -76,7 +76,24 @@ The `effects [...]` marker should stay explicit and canonical.
 Veriqen should continue to require braces rather than relying on Scala-style optional or
 indentation-driven structure.
 
-### 4.4 Avoid Scala-only advanced cues
+### 4.4 Direct module loading should stay visible
+
+Bootstrap Veriqen module loading should use explicit `use <module>` declarations:
+
+```veri
+use helper
+```
+
+This is intentionally not Scala-style `import`.
+
+The choice is deliberate:
+
+- it keeps module dependencies obvious to both humans and models,
+- it avoids triggering Scala-specific import completion habits too early,
+- and it keeps the bootstrap module system small enough for deterministic migration and
+  inspection tooling.
+
+### 4.5 Avoid Scala-only advanced cues
 
 Until there is a strong reason otherwise, Veriqen should avoid introducing surface forms
 that immediately trigger Scala-specific completions, such as:
@@ -88,7 +105,7 @@ that immediately trigger Scala-specific completions, such as:
 - optional `end` markers,
 - or multiple equivalent definition-body spellings.
 
-### 4.5 Do not be Kotlin either
+### 4.6 Do not be Kotlin either
 
 The same policy applies in the Kotlin direction.
 Veriqen should not drift into `fun`, `when`, `data class`, or Kotlin-specific punctuation
@@ -101,6 +118,7 @@ models to anchor on them quickly:
 
 - `.veri` source extension,
 - `fn`-based declarations,
+- explicit `use` declarations for sibling modules,
 - explicit `effects [...]`,
 - and canonical examples that consistently use these forms.
 
@@ -160,6 +178,7 @@ bleed in automated maintenance loops.
 For the current bootstrap:
 
 - `fn` is the canonical and accepted function keyword,
+- `use` is the canonical direct-import keyword,
 - `effects [...]` is canonical,
 - the legacy `effect [...]` keyword is a migration target,
 - and legacy surface `def` forms are rejected rather than tolerated.

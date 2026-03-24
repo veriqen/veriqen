@@ -27,7 +27,7 @@ object Main:
             )
           )
         case "run" :: file :: Nil =>
-          Driver.compile(Path.of(file)).flatMap(compilation => Interpreter.run(compilation.checked).map(_.toJson))
+          Driver.compile(Path.of(file)).flatMap(compilation => Interpreter.run(compilation.checked, compilation.allChecked).map(_.toJson))
         case "inspect" :: file :: "--stage" :: stage :: "--format" :: "json" :: Nil =>
           Driver.compile(Path.of(file)).flatMap { compilation =>
             stage match

@@ -33,6 +33,9 @@ and a `/spec` formal skeleton.
 The bootstrap release pair metadata is now also stored as a machine-readable resource
 artifact rather than only as hardcoded Scala values.
 
+The minimal module system is now live for sibling-file workspaces through explicit
+`use <module>` declarations rather than Scala-style `import`.
+
 ## Documents
 
 - [`docs/veriqen-design-draft.md`](./docs/veriqen-design-draft.md): initial design goals,
@@ -73,6 +76,8 @@ Run commands through the repository-local launcher:
 ./veriqen check examples/pure_identity.veri
 ./veriqen run examples/io_main.veri
 ./veriqen run examples/string_io.veri
+./veriqen run examples/use_main.veri
+./veriqen run examples/use_option_main.veri
 ./veriqen inspect examples/option_match.veri --stage entities --format json
 ./veriqen inspect workspace examples --format json
 ./veriqen query release-pair --from 0.0.9-dev --to 0.1.0-dev --format json
@@ -120,7 +125,12 @@ validation.
 Language-core note: maintenance substrate work is not the whole project. The bootstrap
 implementation now also ratchets the actual language core forward through canonical
 `fn`-based declarations, `String` literals plus `String` concatenation / `printString`,
-and static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor coverage.
+static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor coverage, and
+minimal multi-file module loading through explicit sibling `use` declarations.
+
+Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
+slice intentionally keeps module loading direct and explicit: no wildcard imports, no
+aliasing, and no package search yet.
 
 Migration plans now capture both workspace manifest assumptions and source-state
 fingerprints, so replay safety extends to source rewrites as well as metadata updates.

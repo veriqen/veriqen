@@ -1,0 +1,8 @@
+enum Option[T] {
+  case Some(value: T)
+  case None
+}
+
+fn makeAnswer(): Option[Int] {
+  Some(42)
+}
