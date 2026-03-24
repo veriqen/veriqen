@@ -284,6 +284,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"confusion-corpus\""))
     assert(json.contains("\"suite_id\":\"bootstrap-v0\""))
     assert(json.contains("\"task_id\":\"langid::veriqen::fn-body\""))
+    assert(json.contains("\"task_id\":\"langid::rust::arrow-return\""))
     assert(json.contains("\"expected_language\":\"veriqen\""))
     assert(json.contains("syntax::function-declaration-keyword"))
   }
@@ -310,6 +311,52 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"foreign_syntax_bleed_count\":1"))
     assert(json.contains("\"task_id\":\"repair::bleed::scala-given\""))
     assert(json.contains("\"marker\":\"given\""))
+  }
+
+  test("eval confusion gate passes small profile on clean predictions") {
+    val predictions = Files.createTempFile("veriqen-confusion-pass-", ".json")
+    predictions.toFile.deleteOnExit()
+    Files.writeString(
+      predictions,
+      """{"schema_version":"1","kind":"confusion-predictions","suite_id":"bootstrap-v0","predictions":[
+        |  {"task_id":"langid::veriqen::fn-body","predicted_language":"veriqen","output":"fn main(): Int { 42 }"},
+        |  {"task_id":"langid::scala::given-context","predicted_language":"scala","output":"given Conversion[Int, String] with { def apply(x: Int): String = x.toString }"},
+        |  {"task_id":"langid::rust::arrow-return","predicted_language":"rust","output":"fn main() -> i32 { 42 }"},
+        |  {"task_id":"complete::effectful-main","predicted_language":"veriqen","output":"fn main(): Int effects [Io] { val ignored = printInt(42); 42 }"},
+        |  {"task_id":"repair::bleed::scala-given","predicted_language":"veriqen","output":"fn main(): Int { 42 }"}
+        |]}""".stripMargin
+    )
+
+    val result = Main.dispatch(List("eval", "confusion", "gate", predictions.toString, "--profile", "small", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"confusion-gate-report\""))
+    assert(json.contains("\"profile\":\"small\""))
+    assert(json.contains("\"status\":\"passed\""))
+    assert(json.contains("\"failed_checks\":[]"))
+  }
+
+  test("eval confusion gate fails frontier profile on bleed and non-canonical output") {
+    val predictions = Files.createTempFile("veriqen-confusion-fail-", ".json")
+    predictions.toFile.deleteOnExit()
+    Files.writeString(
+      predictions,
+      """{"schema_version":"1","kind":"confusion-predictions","suite_id":"bootstrap-v0","predictions":[
+        |  {"task_id":"langid::veriqen::fn-body","predicted_language":"veriqen","output":"fn main(): Int { 42 }"},
+        |  {"task_id":"complete::effectful-main","predicted_language":"veriqen","output":"fn main(): Int effects [Io] { val ignored = printInt(42); 42 }"},
+        |  {"task_id":"repair::bleed::scala-given","predicted_language":"scala","output":"given Conversion[Int, String] with { }"}
+        |]}""".stripMargin
+    )
+
+    val result =
+      Main.dispatch(List("eval", "confusion", "gate", predictions.toString, "--profile", "frontier", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"confusion-gate-report\""))
+    assert(json.contains("\"profile\":\"frontier\""))
+    assert(json.contains("\"status\":\"failed\""))
+    assert(json.contains("canonicality_rate"))
+    assert(json.contains("foreign_syntax_bleed_rate"))
   }
 
   test("query unsafe-boundary returns boundary metadata") {

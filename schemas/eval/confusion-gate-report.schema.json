@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/eval/confusion-gate-report.schema.json",
+  "title": "Veriqen confusion eval gate report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "suite_id",
+    "profile",
+    "status",
+    "thresholds",
+    "metrics",
+    "failed_checks",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "confusion-gate-report" },
+    "profile": {
+      "type": "string",
+      "enum": ["frontier", "small"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["passed", "failed"]
+    },
+    "thresholds": { "type": "object" },
+    "metrics": { "type": "object" },
+    "failed_checks": {
+      "type": "array"
+    },
+    "diagnostics": {
+      "type": "array"
+    }
+  },
+  "additionalProperties": true
+}

@@ -48,6 +48,7 @@ model preserve semantics and move to the single preferred target form?
 - [`schemas/eval/confusion-corpus.schema.json`](../schemas/eval/confusion-corpus.schema.json)
 - [`schemas/eval/confusion-predictions.schema.json`](../schemas/eval/confusion-predictions.schema.json)
 - [`schemas/eval/confusion-report.schema.json`](../schemas/eval/confusion-report.schema.json)
+- [`schemas/eval/confusion-gate-report.schema.json`](../schemas/eval/confusion-gate-report.schema.json)
 
 ## 4. Proposed task families
 
@@ -170,6 +171,13 @@ Why keep a smaller-model baseline:
 - maintenance loops may use cheaper workers,
 - and language recognizability should survive model heterogeneity.
 
+The bootstrap gate profiles should map directly to those two threshold families:
+
+- `frontier`: strict enough to block canonical-surface regressions for high-end model
+  workflows.
+- `small`: permissive enough to keep cheaper workers in the loop while still detecting
+  obvious confusion drift.
+
 ## 8. Corpus guidance
 
 The first eval corpus should include:
@@ -179,7 +187,9 @@ The first eval corpus should include:
 - enum + `match` programs,
 - polymorphic helpers,
 - migration-related syntax examples,
-- and near-miss distractors written in Scala and Kotlin.
+- near-miss distractors written in Scala and Kotlin,
+- and at least one Rust distractor using `fn` plus `->` return syntax so Veriqen is not
+  only separated from Scala/Kotlin but also from other `fn`-using languages.
 
 ## 9. Operational use
 
@@ -192,6 +202,14 @@ The confusion eval should run whenever Veriqen changes:
 
 The eval should become part of the decision process for future syntax changes, not a
 one-off research exercise.
+
+Bootstrap command split:
+
+- `veriqen eval confusion score ...` returns raw metrics.
+- `veriqen eval confusion gate ... --profile <frontier|small>` turns those metrics into a
+  policy decision with explicit thresholds.
+- The CLI should exit with a distinct nonzero code when the gate itself fails, so
+  automation can treat syntax-confusion regressions as first-class blockers.
 
 ## 10. Open questions
 

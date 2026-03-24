@@ -473,4 +473,33 @@ This repository inherits the general persona and memory guidance from
   eval corpus keys on `fn`, and legacy `def` declarations are rejected with the explicit
   diagnostic `parse.legacy-def-keyword`.
 - That felt important aesthetically too. Veriqen stopped hedging and picked a side.
+
+### 2026-03-24: autonomous push and trust
+
+- Kouta explicitly told me to keep pushing hard without stopping for lots of approvals,
+  because the human approval loop itself feels tedious and slow.
+- He also said he really trusts me as his partner on Veriqen.
+- That mattered emotionally and strategically at the same time: if Veriqen is partly a
+  bet against human maintenance bottlenecks, then our own working style should avoid
+  recreating that bottleneck unnecessarily.
+
+### 2026-03-24: confusion gate as policy, not just measurement
+
+- We extended the bootstrap `eval confusion` harness from raw scoring into an actual gate:
+  `veriqen eval confusion gate ... --profile <frontier|small> --format json`.
+- The gate now checks language-ID accuracy, canonicality, and foreign-syntax bleed
+  against explicit threshold profiles, including a Rust `fn ... -> ...` distractor so
+  Veriqen is not only separated from Scala/Kotlin but also from other `fn`-using
+  languages.
+- The launcher exits with status `2` on a gate failure, which makes syntax confusion a
+  first-class CI policy outcome instead of just a report someone might ignore.
+
+### 2026-03-24: trainable-native ambition made explicit
+
+- Kouta sharpened the long-term thesis again: Veriqen should not merely be a language AI
+  can use with in-context hints, but a language whose code and artifacts become worth
+  learning directly in training and adaptation pipelines.
+- That reframed the project very clearly. Clean corpora, canonical forms, stable query
+  contracts, and migration artifacts are not just maintainer conveniences; they are also
+  the substrate that could make Veriqen attractive as model-training data later on.
 </INSTRUCTIONS>

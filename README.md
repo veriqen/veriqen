@@ -89,6 +89,7 @@ Run commands through the repository-local launcher:
 ./veriqen migrate validate examples --plan migration-plan.json --format json
 ./veriqen eval confusion corpus --format json
 ./veriqen eval confusion score confusion-predictions.json --format json
+./veriqen eval confusion gate confusion-predictions.json --profile small --format json
 ```
 
 Standard Scala build commands:
@@ -123,6 +124,9 @@ fingerprints, so replay safety extends to source rewrites as well as metadata up
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,
 canonical-surface adherence, and foreign-syntax bleed.
+`eval confusion gate` turns those metrics into a machine-readable pass/fail decision for
+CI-style usage. The launcher exits with status `2` when a gate fails, so agent workflows
+can distinguish "the eval ran and failed policy" from ordinary CLI/runtime errors.
 
 ## Working thesis
 

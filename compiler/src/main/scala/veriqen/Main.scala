@@ -10,6 +10,7 @@ object Main:
         sys.exit(1)
       case Right(json) =>
         println(json.render)
+        sys.exit(exitCodeFor(json))
 
   def dispatch(args: List[String]): Either[VeriqenError, Json] =
     QueryCli.dispatch(args).orElse(MigrationCli.dispatch(args)).orElse(EvalCli.dispatch(args)).getOrElse {
@@ -54,3 +55,13 @@ object Main:
             )
           )
     }
+
+  private def exitCodeFor(json: Json): Int =
+    json match
+      case Json.JObj(fields) =>
+        val fieldMap = fields.toMap
+        (fieldMap.get("kind"), fieldMap.get("status")) match
+          case (Some(Json.JStr("confusion-gate-report")), Some(Json.JStr("failed"))) => 2
+          case _ => 0
+      case _ =>
+        0

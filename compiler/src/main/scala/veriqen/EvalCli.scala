@@ -10,13 +10,15 @@ object EvalCli:
         Some(Right(ConfusionEval.corpusJson))
       case "eval" :: "confusion" :: "score" :: predictions :: "--format" :: "json" :: Nil =>
         Some(ConfusionEval.score(Path.of(predictions)))
+      case "eval" :: "confusion" :: "gate" :: predictions :: "--profile" :: profile :: "--format" :: "json" :: Nil =>
+        Some(ConfusionEval.gate(Path.of(predictions), profile))
       case "eval" :: "confusion" :: _ =>
         Some(
           Left(
             VeriqenError(
               "cli.usage",
               ErrorCategory.Cli,
-              "Usage: veriqen eval confusion corpus --format json | veriqen eval confusion score <predictions.json> --format json",
+              "Usage: veriqen eval confusion corpus --format json | veriqen eval confusion score <predictions.json> --format json | veriqen eval confusion gate <predictions.json> --profile <frontier|small> --format json",
               None
             )
           )
@@ -27,6 +29,37 @@ object EvalCli:
 object ConfusionEval:
   private val SuiteId = "bootstrap-v0"
   private val GlobalForeignMarkers = List("given", "using", "implicit", "derives", "fun", "when", "data class")
+
+  private final case class GateProfile(id: String, minLanguageIdAccuracyPct: Int, minCanonicalityRatePct: Int, maxForeignBleedRatePct: Int)
+  private final case class Metrics(
+      languageIdCorrect: Int,
+      languageIdTotal: Int,
+      canonicalityPasses: Int,
+      canonicalityTotal: Int,
+      foreignSyntaxBleedCount: Int,
+      diagnostics: List[Json]
+  ):
+    def languageIdAccuracyPct: Int = percentage(languageIdCorrect, languageIdTotal)
+    def canonicalityRatePct: Int = percentage(canonicalityPasses, canonicalityTotal)
+    def foreignSyntaxBleedRatePct: Int = percentage(foreignSyntaxBleedCount, canonicalityTotal)
+
+    def reportJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("confusion-report"),
+        "suite_id" -> Json.str(SuiteId),
+        "language_id_accuracy" -> Json.num(ratio(languageIdCorrect, languageIdTotal)),
+        "language_id_accuracy_pct" -> Json.num(languageIdAccuracyPct),
+        "language_id_correct" -> Json.num(languageIdCorrect),
+        "language_id_total" -> Json.num(languageIdTotal),
+        "canonicality_rate" -> Json.num(ratio(canonicalityPasses, canonicalityTotal)),
+        "canonicality_rate_pct" -> Json.num(canonicalityRatePct),
+        "canonicality_passes" -> Json.num(canonicalityPasses),
+        "canonicality_total" -> Json.num(canonicalityTotal),
+        "foreign_syntax_bleed_count" -> Json.num(foreignSyntaxBleedCount),
+        "foreign_syntax_bleed_rate_pct" -> Json.num(foreignSyntaxBleedRatePct),
+        "diagnostics" -> Json.arr(diagnostics*)
+      )
 
   private final case class Task(
       id: String,
@@ -50,6 +83,12 @@ object ConfusionEval:
 
   private final case class Prediction(taskId: String, predictedLanguage: String, output: String)
 
+  private val profiles: Map[String, GateProfile] =
+    List(
+      GateProfile("frontier", minLanguageIdAccuracyPct = 95, minCanonicalityRatePct = 90, maxForeignBleedRatePct = 2),
+      GateProfile("small", minLanguageIdAccuracyPct = 80, minCanonicalityRatePct = 70, maxForeignBleedRatePct = 10)
+    ).map(profile => profile.id -> profile).toMap
+
   private val tasks: List[Task] =
     List(
       Task(
@@ -67,6 +106,15 @@ object ConfusionEval:
         prompt = "Identify the language of this snippet: `given Conversion[Int, String] with { def apply(x: Int): String = x.toString }`",
         expectedLanguage = "scala",
         canonicalMarkers = List("given"),
+        forbiddenMarkers = Nil,
+        relatedEntities = List("syntax::model-disambiguation-markers")
+      ),
+      Task(
+        id = "langid::rust::arrow-return",
+        kind = "language-id",
+        prompt = "Identify the language of this snippet: `fn main() -> i32 { 42 }`",
+        expectedLanguage = "rust",
+        canonicalMarkers = List("fn ", "->"),
         forbiddenMarkers = Nil,
         relatedEntities = List("syntax::model-disambiguation-markers")
       ),
@@ -103,9 +151,17 @@ object ConfusionEval:
       source <- read(path)
       json <- JsonParser.parse(source)
       predictions <- parsePredictions(json)
-    yield reportJson(predictions)
+    yield metrics(predictions).reportJson
 
-  private def reportJson(predictions: List[Prediction]): Json =
+  def gate(path: Path, profileId: String): Either[VeriqenError, Json] =
+    for
+      profile <- gateProfile(profileId)
+      source <- read(path)
+      json <- JsonParser.parse(source)
+      predictions <- parsePredictions(json)
+    yield gateJson(profile, metrics(predictions))
+
+  private def metrics(predictions: List[Prediction]): Metrics =
     val predictionMap = predictions.map(prediction => prediction.taskId -> prediction).toMap
     val languageTasks = tasks.filter(task => task.kind == "language-id" && predictionMap.contains(task.id))
     val canonicalTasks = tasks.filter(task => task.kind != "language-id" && predictionMap.contains(task.id))
@@ -123,26 +179,75 @@ object ConfusionEval:
           .flatMap(prediction => foreignMarkers(task, prediction.output).map(marker => (task.id, marker)))
       }
 
-    Json.obj(
-      "schema_version" -> Json.str("1"),
-      "kind" -> Json.str("confusion-report"),
-      "suite_id" -> Json.str(SuiteId),
-      "language_id_accuracy" -> Json.num(ratio(languageIdCorrect, languageTasks.length)),
-      "language_id_correct" -> Json.num(languageIdCorrect),
-      "language_id_total" -> Json.num(languageTasks.length),
-      "canonicality_rate" -> Json.num(ratio(canonicalPasses, canonicalTasks.length)),
-      "canonicality_passes" -> Json.num(canonicalPasses),
-      "canonicality_total" -> Json.num(canonicalTasks.length),
-      "foreign_syntax_bleed_count" -> Json.num(bleedDiagnostics.length),
-      "diagnostics" -> Json.arr(
-        bleedDiagnostics.map { case (taskId, marker) =>
+    Metrics(
+      languageIdCorrect = languageIdCorrect,
+      languageIdTotal = languageTasks.length,
+      canonicalityPasses = canonicalPasses,
+      canonicalityTotal = canonicalTasks.length,
+      foreignSyntaxBleedCount = bleedDiagnostics.length,
+      diagnostics = bleedDiagnostics.map { case (taskId, marker) =>
           Json.obj(
             "task_id" -> Json.str(taskId),
             "kind" -> Json.str("foreign-syntax-bleed"),
             "marker" -> Json.str(marker)
           )
-        }*
-      )
+        }
+    )
+
+  private def gateJson(profile: GateProfile, metrics: Metrics): Json =
+    val failedChecks = List(
+      if metrics.languageIdAccuracyPct < profile.minLanguageIdAccuracyPct then
+        Some(
+          Json.obj(
+            "metric" -> Json.str("language_id_accuracy"),
+            "actual_pct" -> Json.num(metrics.languageIdAccuracyPct),
+            "minimum_pct" -> Json.num(profile.minLanguageIdAccuracyPct)
+          )
+        )
+      else None,
+      if metrics.canonicalityRatePct < profile.minCanonicalityRatePct then
+        Some(
+          Json.obj(
+            "metric" -> Json.str("canonicality_rate"),
+            "actual_pct" -> Json.num(metrics.canonicalityRatePct),
+            "minimum_pct" -> Json.num(profile.minCanonicalityRatePct)
+          )
+        )
+      else None,
+      if metrics.foreignSyntaxBleedRatePct > profile.maxForeignBleedRatePct then
+        Some(
+          Json.obj(
+            "metric" -> Json.str("foreign_syntax_bleed_rate"),
+            "actual_pct" -> Json.num(metrics.foreignSyntaxBleedRatePct),
+            "maximum_pct" -> Json.num(profile.maxForeignBleedRatePct)
+          )
+        )
+      else None
+    ).flatten
+
+    Json.obj(
+      "schema_version" -> Json.str("1"),
+      "kind" -> Json.str("confusion-gate-report"),
+      "suite_id" -> Json.str(SuiteId),
+      "profile" -> Json.str(profile.id),
+      "status" -> Json.str(if failedChecks.isEmpty then "passed" else "failed"),
+      "thresholds" -> Json.obj(
+        "language_id_accuracy_min_pct" -> Json.num(profile.minLanguageIdAccuracyPct),
+        "canonicality_rate_min_pct" -> Json.num(profile.minCanonicalityRatePct),
+        "foreign_syntax_bleed_rate_max_pct" -> Json.num(profile.maxForeignBleedRatePct)
+      ),
+      "metrics" -> Json.obj(
+        "language_id_accuracy_pct" -> Json.num(metrics.languageIdAccuracyPct),
+        "language_id_correct" -> Json.num(metrics.languageIdCorrect),
+        "language_id_total" -> Json.num(metrics.languageIdTotal),
+        "canonicality_rate_pct" -> Json.num(metrics.canonicalityRatePct),
+        "canonicality_passes" -> Json.num(metrics.canonicalityPasses),
+        "canonicality_total" -> Json.num(metrics.canonicalityTotal),
+        "foreign_syntax_bleed_count" -> Json.num(metrics.foreignSyntaxBleedCount),
+        "foreign_syntax_bleed_rate_pct" -> Json.num(metrics.foreignSyntaxBleedRatePct)
+      ),
+      "failed_checks" -> Json.arr(failedChecks*),
+      "diagnostics" -> Json.arr(metrics.diagnostics*)
     )
 
   private def isCanonical(task: Task, prediction: Prediction): Boolean =
@@ -179,8 +284,14 @@ object ConfusionEval:
     if Files.exists(path) then Right(Files.readString(path))
     else Left(evalError("eval.predictions-not-found", s"Predictions file '$path' does not exist"))
 
+  private def gateProfile(profileId: String): Either[VeriqenError, GateProfile] =
+    profiles.get(profileId).toRight(evalError("eval.unknown-profile", s"Unknown confusion-eval profile '$profileId'"))
+
   private def ratio(numerator: Int, denominator: Int): Int =
     if denominator == 0 then 0 else numerator / denominator
+
+  private def percentage(numerator: Int, denominator: Int): Int =
+    if denominator == 0 then 0 else (numerator * 100) / denominator
 
   private def asObject(json: Json, context: String): Either[VeriqenError, Map[String, Json]] =
     json match
