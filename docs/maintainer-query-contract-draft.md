@@ -17,6 +17,8 @@ It is to provide structured answers to recurring maintenance questions such as:
 - What migrations and validations are implicated by a given entity?
 - Which syntax forms are canonical, and which markers keep Veriqen distinct from nearby
   languages?
+- Which artifact-declared tests and benchmarks belong to the acceptance surface, and what
+  do those ids actually mean?
 - Which behavior regression ids are part of the acceptance surface, and what golden
   outputs do they protect?
 
@@ -65,6 +67,9 @@ more than policy checks.
 The same response now also carries `behavior_regression_statuses`, so release readiness
 can include stable golden-output behavior checks instead of only compile/performance
 signals.
+The same response now also carries `required_test_details`,
+`required_benchmark_details`, and `required_behavior_regression_details`, so an AI
+maintainer can inspect the declared acceptance surface directly from the gate response.
 
 ### 3.3 `veriqen query pass-contract`
 
@@ -78,20 +83,28 @@ Returns curated maintainer metadata for a stable entity identifier.
 
 Returns the definition of a named validation obligation.
 
-### 3.6 `veriqen query invariant`
+### 3.6 `veriqen query test`
 
-Returns the definition of a named invariant.
+Returns the definition of a named test obligation from the acceptance surface.
 
-### 3.7 `veriqen query behavior-regression`
+### 3.7 `veriqen query benchmark`
+
+Returns the definition of a named benchmark obligation from the acceptance surface.
+
+### 3.8 `veriqen query behavior-regression`
 
 Returns the definition of a named behavior regression, including its canonical fixture
 path and expected golden output.
 
-### 3.8 `veriqen query unsafe-boundary`
+### 3.9 `veriqen query invariant`
+
+Returns the definition of a named invariant.
+
+### 3.10 `veriqen query unsafe-boundary`
 
 Returns the description of a named unsafe or governance boundary.
 
-### 3.9 `veriqen query impact`
+### 3.11 `veriqen query impact`
 
 Returns the maintenance impact summary for a release-pair entity.
 
@@ -102,6 +115,8 @@ Returns the maintenance impact summary for a release-pair entity.
 - [`schemas/maintainer/entity.schema.json`](../schemas/maintainer/entity.schema.json)
 - [`schemas/maintainer/pass-contract.schema.json`](../schemas/maintainer/pass-contract.schema.json)
 - [`schemas/maintainer/validation.schema.json`](../schemas/maintainer/validation.schema.json)
+- [`schemas/maintainer/test.schema.json`](../schemas/maintainer/test.schema.json)
+- [`schemas/maintainer/benchmark.schema.json`](../schemas/maintainer/benchmark.schema.json)
 - [`schemas/maintainer/behavior-regression.schema.json`](../schemas/maintainer/behavior-regression.schema.json)
 - [`schemas/maintainer/invariant.schema.json`](../schemas/maintainer/invariant.schema.json)
 - [`schemas/maintainer/unsafe-boundary.schema.json`](../schemas/maintainer/unsafe-boundary.schema.json)

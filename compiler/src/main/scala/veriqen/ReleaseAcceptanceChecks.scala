@@ -3,6 +3,44 @@ package veriqen
 import java.nio.file.Path
 
 object ReleaseAcceptanceChecks:
+  final case class TestRecord(
+      id: String,
+      testKind: String,
+      summary: String,
+      targetScope: String,
+      checkedBy: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("test"),
+        "test_id" -> Json.str(id),
+        "test_kind" -> Json.str(testKind),
+        "summary" -> Json.str(summary),
+        "target_scope" -> Json.str(targetScope),
+        "checked_by" -> Json.arr(checkedBy.map(Json.str)*)
+      )
+
+  final case class BenchmarkRecord(
+      id: String,
+      benchmarkKind: String,
+      suiteId: String,
+      summary: String,
+      baselineRequired: Boolean,
+      checkedBy: List[String]
+  ):
+    def toJson: Json =
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("benchmark"),
+        "benchmark_id" -> Json.str(id),
+        "benchmark_kind" -> Json.str(benchmarkKind),
+        "suite_id" -> Json.str(suiteId),
+        "summary" -> Json.str(summary),
+        "baseline_required" -> Json.bool(baselineRequired),
+        "checked_by" -> Json.arr(checkedBy.map(Json.str)*)
+      )
+
   final case class BehaviorRegressionRecord(
       id: String,
       suiteId: String,
@@ -55,9 +93,26 @@ object ReleaseAcceptanceChecks:
         "detail" -> detail
       )
 
-  private val knownTestIds = Set("test.workspace-typecheck-smoke")
-  private val knownBenchmarkIds = Set("benchmark.performance-envelope")
   private val repoRoot = Path.of(sys.props("user.dir")).toAbsolutePath.normalize
+  private val testRecords = List(
+    TestRecord(
+      id = "test.workspace-typecheck-smoke",
+      testKind = "workspace-smoke",
+      summary = "Typecheck every `.veri` file reachable from the target workspace path as a deterministic smoke test.",
+      targetScope = "workspace-path",
+      checkedBy = List("workspace-validation.typecheck")
+    )
+  ).map(record => record.id -> record).toMap
+  private val benchmarkRecords = List(
+    BenchmarkRecord(
+      id = "benchmark.performance-envelope",
+      benchmarkKind = "toolchain-envelope",
+      suiteId = "bootstrap-performance-v0",
+      summary = "Run the bootstrap compile/run performance envelope suite and report machine-readable timings.",
+      baselineRequired = true,
+      checkedBy = List("benchmark.performance-envelope")
+    )
+  ).map(record => record.id -> record).toMap
   private val behaviorRegressionRecords = List(
     BehaviorRegressionRecord(
       id = "behavior.example-pure-identity",
@@ -76,6 +131,8 @@ object ReleaseAcceptanceChecks:
       checkedBy = List("release-gate", "migration.validate")
     )
   ).map(regression => regression.id -> regression).toMap
+  private val knownTestIds = testRecords.keySet
+  private val knownBenchmarkIds = benchmarkRecords.keySet
   private val knownBehaviorRegressionIds = behaviorRegressionRecords.keySet
 
   def validateTestIds(ids: List[String]): Either[VeriqenError, List[String]] =
@@ -122,6 +179,32 @@ object ReleaseAcceptanceChecks:
       }
     }
 
+  def test(id: String): Either[VeriqenError, Json] =
+    testRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(
+        VeriqenError(
+          "maintainer.unknown-test",
+          ErrorCategory.Maintainer,
+          s"Unknown test '$id'",
+          None
+        )
+      )
+
+  def benchmark(id: String): Either[VeriqenError, Json] =
+    benchmarkRecords
+      .get(id)
+      .map(_.toJson)
+      .toRight(
+        VeriqenError(
+          "maintainer.unknown-benchmark",
+          ErrorCategory.Maintainer,
+          s"Unknown benchmark '$id'",
+          None
+        )
+      )
+
   def behaviorRegression(id: String): Either[VeriqenError, Json] =
     behaviorRegressionRecords
       .get(id)
@@ -134,6 +217,15 @@ object ReleaseAcceptanceChecks:
           None
         )
       )
+
+  def tests(ids: List[String]): Either[VeriqenError, List[TestRecord]] =
+    validateTestIds(ids).map(_.flatMap(testRecords.get))
+
+  def benchmarks(ids: List[String]): Either[VeriqenError, List[BenchmarkRecord]] =
+    validateBenchmarkIds(ids).map(_.flatMap(benchmarkRecords.get))
+
+  def behaviorRegressions(ids: List[String]): Either[VeriqenError, List[BehaviorRegressionRecord]] =
+    validateBehaviorRegressionIds(ids).map(_.flatMap(behaviorRegressionRecords.get))
 
   private def runTest(targetPath: Path, id: String): Either[VeriqenError, TestStatus] =
     id match

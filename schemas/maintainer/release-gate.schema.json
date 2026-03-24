@@ -21,6 +21,9 @@
     "benchmark_statuses",
     "behavior_regression_statuses",
     "validation_statuses",
+    "required_test_details",
+    "required_benchmark_details",
+    "required_behavior_regression_details",
     "required_validations",
     "required_validation_details"
   ],
@@ -40,6 +43,15 @@
       "type": "array"
     },
     "validation_statuses": {
+      "type": "array"
+    },
+    "required_test_details": {
+      "type": "array"
+    },
+    "required_benchmark_details": {
+      "type": "array"
+    },
+    "required_behavior_regression_details": {
       "type": "array"
     }
   },

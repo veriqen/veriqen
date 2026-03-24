@@ -284,6 +284,9 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"decision\":\"pending-automation\""))
     assert(json.contains("action::workspace::set-toolchain-version"))
     assert(json.contains("\"required_validation_details\""))
+    assert(json.contains("\"required_test_details\""))
+    assert(json.contains("\"required_benchmark_details\""))
+    assert(json.contains("\"required_behavior_regression_details\""))
     assert(json.contains("\"validation_id\":\"workspace-migration-policy\""))
     assert(json.contains("\"performance_ready\":true"))
     assert(json.contains("\"performance_gate\":{"))
@@ -524,6 +527,26 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"validation_id\":\"compile-latency-check\""))
     assert(json.contains("fast enough for iterative development"))
     assert(json.contains("Go-like feedback loop"))
+  }
+
+  test("query test returns maintainer-facing test metadata") {
+    val result = Main.dispatch(List("query", "test", "test.workspace-typecheck-smoke", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"test\""))
+    assert(json.contains("\"test_id\":\"test.workspace-typecheck-smoke\""))
+    assert(json.contains("\"target_scope\":\"workspace-path\""))
+    assert(json.contains("Typecheck every `.veri` file"))
+  }
+
+  test("query benchmark returns maintainer-facing benchmark metadata") {
+    val result = Main.dispatch(List("query", "benchmark", "benchmark.performance-envelope", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"benchmark\""))
+    assert(json.contains("\"benchmark_id\":\"benchmark.performance-envelope\""))
+    assert(json.contains("\"suite_id\":\"bootstrap-performance-v0\""))
+    assert(json.contains("\"baseline_required\":true"))
   }
 
   test("query behavior-regression returns maintainer-facing regression metadata") {

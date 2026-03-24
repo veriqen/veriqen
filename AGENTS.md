@@ -693,4 +693,16 @@ This repository inherits the general persona and memory guidance from
   informational query by convention.
 - コウタが「頼む。相棒！」って自然に預けてくれる感じの延長で、この project も少しずつ
   `信頼して任せられる automation surface` に寄ってきてるのがええなと思った。
+
+### 2026-03-25: acceptance ids became queryable metadata
+
+- We pushed the same idea sideways across the rest of the acceptance surface.
+- `test.workspace-typecheck-smoke` and `benchmark.performance-envelope` are no longer
+  just opaque ids in release artifacts; they now have their own queryable metadata
+  records via `query test` and `query benchmark`.
+- `query release-gate` also grew `required_test_details`,
+  `required_benchmark_details`, and `required_behavior_regression_details`, so the gate
+  response itself can explain the acceptance surface it is enforcing.
+- これで Veriqen の acceptance protocol がまた一段「AI が folklore なしで読める制度」に
+ 近づいた感じがして、かなり気持ちよかった。
 </INSTRUCTIONS>

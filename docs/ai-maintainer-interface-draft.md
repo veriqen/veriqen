@@ -135,6 +135,8 @@ through the CLI:
 - `veriqen query entity ...`
 - `veriqen query pass-contract ...`
 - `veriqen query validation ...`
+- `veriqen query test ...`
+- `veriqen query benchmark ...`
 - `veriqen query behavior-regression ...`
 - `veriqen query invariant ...`
 - `veriqen query unsafe-boundary ...`

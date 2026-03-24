@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/test.schema.json",
+  "title": "Veriqen test metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "kind",
+    "test_id",
+    "test_kind",
+    "summary",
+    "target_scope",
+    "checked_by"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "test" }
+  }
+}

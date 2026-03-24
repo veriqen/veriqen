@@ -364,6 +364,9 @@ object ReleaseRegistry:
           validation.requiredValidationIds.filter(PerformanceBenchmark.performanceValidationIds.contains)
         )
         validationDetails <- validationRequirementDetails
+        testDetails <- ReleaseAcceptanceChecks.tests(validation.requiredTests)
+        benchmarkDetails <- ReleaseAcceptanceChecks.benchmarks(validation.requiredBenchmarks)
+        behaviorRegressionDetails <- ReleaseAcceptanceChecks.behaviorRegressions(validation.behaviorRegressions)
         testStatuses <- ReleaseAcceptanceChecks.runTests(targetPath, validation.requiredTests)
         benchmarkStatuses <- ReleaseAcceptanceChecks.runBenchmarks(validation.requiredBenchmarks)
         behaviorRegressionStatuses <- ReleaseAcceptanceChecks.runBehaviorRegressions(validation.behaviorRegressions)
@@ -474,6 +477,9 @@ object ReleaseRegistry:
           "benchmark_statuses" -> Json.arr(benchmarkStatuses.map(_.toJson)*),
           "behavior_regression_statuses" -> Json.arr(behaviorRegressionStatuses.map(_.toJson)*),
           "validation_statuses" -> Json.arr(validationStatuses.map(_.toJson)*),
+          "required_test_details" -> Json.arr(testDetails.map(_.toJson)*),
+          "required_benchmark_details" -> Json.arr(benchmarkDetails.map(_.toJson)*),
+          "required_behavior_regression_details" -> Json.arr(behaviorRegressionDetails.map(_.toJson)*),
           "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*)
         )
 

@@ -96,6 +96,8 @@ Run commands through the repository-local launcher:
 ./veriqen query entity workspace::migration-policy --format json
 ./veriqen query pass-contract migration.apply --format json
 ./veriqen query validation package-graph-check --format json
+./veriqen query test test.workspace-typecheck-smoke --format json
+./veriqen query benchmark benchmark.performance-envelope --format json
 ./veriqen query behavior-regression behavior.example-string-io --format json
 ./veriqen query invariant migration.plan-assumptions-replay-safe --format json
 ./veriqen query unsafe-boundary boundary::workspace-manifest-filesystem --format json
@@ -191,7 +193,10 @@ from an actual `validation-failed` decision.
 Bootstrap release artifacts can now also declare `required_tests` and
 `required_benchmarks`. `query release-gate` executes those and emits `test_statuses` and
 `benchmark_statuses`, while migration validation now uses the same declared checks instead
-of treating them as always pending.
+of treating them as always pending. Those acceptance ids are also queryable directly
+through `query test` and `query benchmark`, and release-gate now exposes
+`required_test_details` / `required_benchmark_details` so maintainers can inspect the
+declared acceptance surface without leaving the gate response.
 
 Bootstrap release artifacts can now also declare `behavior_regressions`. Those run as
 stable golden-output checks over canonical example programs, appear as

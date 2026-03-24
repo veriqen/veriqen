@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/maintainer/benchmark.schema.json",
+  "title": "Veriqen benchmark metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "kind",
+    "benchmark_id",
+    "benchmark_kind",
+    "suite_id",
+    "summary",
+    "baseline_required",
+    "checked_by"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "benchmark" }
+  }
+}
