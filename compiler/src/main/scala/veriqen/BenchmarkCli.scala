@@ -1,19 +1,34 @@
 package veriqen
 
-import java.nio.file.Path
+import java.nio.file.{Files, Path}
 
 object BenchmarkCli:
   def dispatch(args: List[String]): Option[Either[VeriqenError, Json]] =
     args match
       case "benchmark" :: "envelope" :: "--format" :: "json" :: Nil =>
         Some(PerformanceBenchmark.envelope())
+      case "benchmark" :: "compare" :: "--baseline" :: baseline :: "--format" :: "json" :: Nil =>
+        Some(PerformanceBenchmark.compare(Path.of(baseline)))
+      case "benchmark" :: "gate" :: "--baseline" :: baseline :: "--profile" :: profile :: "--format" :: "json" :: Nil =>
+        Some(PerformanceBenchmark.gate(Path.of(baseline), profile))
       case "benchmark" :: "envelope" :: _ =>
         Some(
           Left(
             VeriqenError(
               "cli.usage",
               ErrorCategory.Cli,
-              "Usage: veriqen benchmark envelope --format json",
+              "Usage: veriqen benchmark envelope --format json | veriqen benchmark compare --baseline <report.json> --format json | veriqen benchmark gate --baseline <report.json> --profile <default|strict> --format json",
+              None
+            )
+          )
+        )
+      case "benchmark" :: "compare" :: _ | "benchmark" :: "gate" :: _ =>
+        Some(
+          Left(
+            VeriqenError(
+              "cli.usage",
+              ErrorCategory.Cli,
+              "Usage: veriqen benchmark envelope --format json | veriqen benchmark compare --baseline <report.json> --format json | veriqen benchmark gate --baseline <report.json> --profile <default|strict> --format json",
               None
             )
           )
@@ -27,6 +42,9 @@ object PerformanceBenchmark:
   private val DefaultNativePolicy = "fast-first-minimal-optimization"
   private val Iterations = 3
   private val RepoRoot = Path.of(sys.props("user.dir")).toAbsolutePath.normalize
+  private val SupportedSchemaVersion = "1"
+
+  private final case class GateProfile(id: String, maxCompileRegressionPct: Int, maxRunRegressionPct: Int)
 
   private final case class Workload(id: String, kind: String, path: Path)
   private final case class Measurement(
@@ -47,6 +65,56 @@ object PerformanceBenchmark:
         "max_duration_nanos" -> Json.num(maxDurationNanos)
       )
 
+  private final case class Report(
+      suiteId: String,
+      toolchainVersion: String,
+      profile: String,
+      defaultNativePolicy: String,
+      notes: List[String],
+      workloads: List[Measurement]
+  ):
+    def toJson: Json =
+      val compileMeasurements = workloads.filter(_.workload.kind == "compile")
+      val runMeasurements = workloads.filter(_.workload.kind == "run")
+      Json.obj(
+        "schema_version" -> Json.str(SupportedSchemaVersion),
+        "kind" -> Json.str("performance-envelope-report"),
+        "suite_id" -> Json.str(suiteId),
+        "toolchain_version" -> Json.str(toolchainVersion),
+        "profile" -> Json.str(profile),
+        "default_native_policy" -> Json.str(defaultNativePolicy),
+        "notes" -> Json.arr(notes.map(Json.str)*),
+        "workloads" -> Json.arr(workloads.map(_.toJson)*),
+        "summary" -> Json.obj(
+          "workload_count" -> Json.num(workloads.length),
+          "compile_workload_count" -> Json.num(compileMeasurements.length),
+          "run_workload_count" -> Json.num(runMeasurements.length),
+          "total_median_duration_nanos" -> Json.num(workloads.map(_.medianDurationNanos).sum)
+        )
+      )
+
+  private final case class WorkloadComparison(
+      workloadId: String,
+      workloadKind: String,
+      baselineMedianNanos: Long,
+      currentMedianNanos: Long,
+      regressionPct: Long
+  ):
+    def toJson: Json =
+      Json.obj(
+        "workload_id" -> Json.str(workloadId),
+        "workload_kind" -> Json.str(workloadKind),
+        "baseline_median_duration_nanos" -> Json.num(baselineMedianNanos),
+        "current_median_duration_nanos" -> Json.num(currentMedianNanos),
+        "regression_pct" -> Json.num(regressionPct)
+      )
+
+  private val gateProfiles: Map[String, GateProfile] =
+    List(
+      GateProfile("default", maxCompileRegressionPct = 50, maxRunRegressionPct = 100),
+      GateProfile("strict", maxCompileRegressionPct = 10, maxRunRegressionPct = 25)
+    ).map(profile => profile.id -> profile).toMap
+
   private val workloads = List(
     Workload("compile::pure_identity", "compile", RepoRoot.resolve("tests/programs/ok/pure_identity.veri")),
     Workload("compile::use_option_main", "compile", RepoRoot.resolve("examples/use_option_main.veri")),
@@ -55,12 +123,42 @@ object PerformanceBenchmark:
   )
 
   def envelope(): Either[VeriqenError, Json] =
+    envelopeReport().map(_.toJson)
+
+  def compare(baselinePath: Path): Either[VeriqenError, Json] =
+    for
+      current <- envelopeReport()
+      baseline <- loadReport(baselinePath)
+      comparisons <- compareReports(current, baseline)
+    yield comparisonJson(current, baselinePath, comparisons)
+
+  def gate(baselinePath: Path, profileId: String): Either[VeriqenError, Json] =
+    for
+      profile <- gateProfiles.get(profileId).toRight(error("benchmark.unknown-profile", s"Unknown benchmark profile '$profileId'"))
+      current <- envelopeReport()
+      baseline <- loadReport(baselinePath)
+      comparisons <- compareReports(current, baseline)
+    yield gateJson(profile, current, baselinePath, comparisons)
+
+  private def envelopeReport(): Either[VeriqenError, Report] =
     workloads.foldLeft[Either[VeriqenError, List[Measurement]]](Right(Nil)) {
       case (Right(acc), workload) =>
         measure(workload).map(acc :+ _)
       case (left @ Left(_), _) =>
         left
-    }.map(reportJson)
+    }.map { measurements =>
+      Report(
+        suiteId = SuiteId,
+        toolchainVersion = MigrationCli.CurrentToolchainVersion,
+        profile = Profile,
+        defaultNativePolicy = DefaultNativePolicy,
+        notes = List(
+          "bootstrap interpreter baseline; native backend pending",
+          "default native policy remains fast-first with heavier optimization opt-in"
+        ),
+        workloads = measurements
+      )
+    }
 
   private def measure(workload: Workload): Either[VeriqenError, Measurement] =
     repeat(Iterations) {
@@ -101,25 +199,192 @@ object PerformanceBenchmark:
       case (left @ Left(_), _) => left
     }
 
-  private def reportJson(measurements: List[Measurement]): Json =
-    val compileMeasurements = measurements.filter(_.workload.kind == "compile")
-    val runMeasurements = measurements.filter(_.workload.kind == "run")
+  private def compareReports(current: Report, baseline: Report): Either[VeriqenError, List[WorkloadComparison]] =
+    if baseline.suiteId != SuiteId then
+      Left(error("benchmark.invalid-baseline", s"Expected suite '$SuiteId' but found '${baseline.suiteId}'"))
+    else
+      current.workloads.foldLeft[Either[VeriqenError, List[WorkloadComparison]]](Right(Nil)) {
+        case (Right(acc), measurement) =>
+          baseline.workloads.find(_.workload.id == measurement.workload.id) match
+            case None =>
+              Left(error("benchmark.invalid-baseline", s"Baseline is missing workload '${measurement.workload.id}'"))
+            case Some(baselineMeasurement) =>
+              val regressionPct =
+                if measurement.medianDurationNanos <= baselineMeasurement.medianDurationNanos then 0L
+                else ((measurement.medianDurationNanos - baselineMeasurement.medianDurationNanos) * 100L) / baselineMeasurement.medianDurationNanos
+              Right(
+                acc :+ WorkloadComparison(
+                  workloadId = measurement.workload.id,
+                  workloadKind = measurement.workload.kind,
+                  baselineMedianNanos = baselineMeasurement.medianDurationNanos,
+                  currentMedianNanos = measurement.medianDurationNanos,
+                  regressionPct = regressionPct
+                )
+              )
+        case (left @ Left(_), _) =>
+          left
+      }
+
+  private def comparisonJson(current: Report, baselinePath: Path, comparisons: List[WorkloadComparison]): Json =
+    val absoluteBaseline = baselinePath.toAbsolutePath.normalize
     Json.obj(
-      "schema_version" -> Json.str("1"),
-      "kind" -> Json.str("performance-envelope-report"),
-      "suite_id" -> Json.str(SuiteId),
-      "toolchain_version" -> Json.str(MigrationCli.CurrentToolchainVersion),
-      "profile" -> Json.str(Profile),
-      "default_native_policy" -> Json.str(DefaultNativePolicy),
-      "notes" -> Json.arr(
-        Json.str("bootstrap interpreter baseline; native backend pending"),
-        Json.str("default native policy remains fast-first with heavier optimization opt-in")
-      ),
-      "workloads" -> Json.arr(measurements.map(_.toJson)*),
+      "schema_version" -> Json.str(SupportedSchemaVersion),
+      "kind" -> Json.str("performance-envelope-comparison"),
+      "suite_id" -> Json.str(current.suiteId),
+      "toolchain_version" -> Json.str(current.toolchainVersion),
+      "profile" -> Json.str(current.profile),
+      "default_native_policy" -> Json.str(current.defaultNativePolicy),
+      "baseline_path" -> Json.str(absoluteBaseline.toString),
+      "comparisons" -> Json.arr(comparisons.map(_.toJson)*),
       "summary" -> Json.obj(
-        "workload_count" -> Json.num(measurements.length),
-        "compile_workload_count" -> Json.num(compileMeasurements.length),
-        "run_workload_count" -> Json.num(runMeasurements.length),
-        "total_median_duration_nanos" -> Json.num(measurements.map(_.medianDurationNanos).sum)
+        "workload_count" -> Json.num(comparisons.length),
+        "max_compile_regression_pct" -> Json.num(maxRegressionPct(comparisons, "compile")),
+        "max_run_regression_pct" -> Json.num(maxRegressionPct(comparisons, "run"))
       )
     )
+
+  private def gateJson(
+      profile: GateProfile,
+      current: Report,
+      baselinePath: Path,
+      comparisons: List[WorkloadComparison]
+  ): Json =
+    val maxCompileRegressionPct = maxRegressionPct(comparisons, "compile")
+    val maxRunRegressionPct = maxRegressionPct(comparisons, "run")
+    val failedChecks = List(
+      if maxCompileRegressionPct > profile.maxCompileRegressionPct then
+        Some(
+          Json.obj(
+            "metric" -> Json.str("compile_regression_pct"),
+            "actual_pct" -> Json.num(maxCompileRegressionPct),
+            "maximum_pct" -> Json.num(profile.maxCompileRegressionPct)
+          )
+        )
+      else None,
+      if maxRunRegressionPct > profile.maxRunRegressionPct then
+        Some(
+          Json.obj(
+            "metric" -> Json.str("run_regression_pct"),
+            "actual_pct" -> Json.num(maxRunRegressionPct),
+            "maximum_pct" -> Json.num(profile.maxRunRegressionPct)
+          )
+        )
+      else None
+    ).flatten
+
+    Json.obj(
+      "schema_version" -> Json.str(SupportedSchemaVersion),
+      "kind" -> Json.str("performance-gate-report"),
+      "suite_id" -> Json.str(current.suiteId),
+      "toolchain_version" -> Json.str(current.toolchainVersion),
+      "profile" -> Json.str(profile.id),
+      "baseline_path" -> Json.str(baselinePath.toAbsolutePath.normalize.toString),
+      "status" -> Json.str(if failedChecks.isEmpty then "passed" else "failed"),
+      "thresholds" -> Json.obj(
+        "compile_regression_pct_max" -> Json.num(profile.maxCompileRegressionPct),
+        "run_regression_pct_max" -> Json.num(profile.maxRunRegressionPct)
+      ),
+      "metrics" -> Json.obj(
+        "max_compile_regression_pct" -> Json.num(maxCompileRegressionPct),
+        "max_run_regression_pct" -> Json.num(maxRunRegressionPct)
+      ),
+      "failed_checks" -> Json.arr(failedChecks*),
+      "comparisons" -> Json.arr(comparisons.map(_.toJson)*)
+    )
+
+  private def maxRegressionPct(comparisons: List[WorkloadComparison], workloadKind: String): Long =
+    comparisons.filter(_.workloadKind == workloadKind).map(_.regressionPct).maxOption.getOrElse(0L)
+
+  private def loadReport(path: Path): Either[VeriqenError, Report] =
+    if Files.exists(path) then
+      Files.readString(path) match
+        case source =>
+          for
+            json <- JsonParser.parse(source).left.map(jsonErrorToBenchmark)
+            report <- parseReport(json)
+          yield report
+    else Left(error("benchmark.baseline-not-found", s"Baseline report '$path' does not exist"))
+
+  private def parseReport(json: Json): Either[VeriqenError, Report] =
+    for
+      root <- asObject(json, "performance report root")
+      _ <- expectString(root, "schema_version", SupportedSchemaVersion)
+      _ <- expectString(root, "kind", "performance-envelope-report")
+      suiteId <- stringField(root, "suite_id")
+      toolchainVersion <- stringField(root, "toolchain_version")
+      profile <- stringField(root, "profile")
+      defaultNativePolicy <- stringField(root, "default_native_policy")
+      notes <- stringArrayField(root, "notes")
+      workloadValues <- arrayField(root, "workloads")
+      measurements <- sequence(workloadValues.map(parseMeasurement))
+    yield Report(suiteId, toolchainVersion, profile, defaultNativePolicy, notes, measurements)
+
+  private def parseMeasurement(json: Json): Either[VeriqenError, Measurement] =
+    for
+      root <- asObject(json, "performance workload")
+      workloadId <- stringField(root, "workload_id")
+      workloadKind <- stringField(root, "workload_kind")
+      path <- stringField(root, "path")
+      iterations <- longField(root, "iterations")
+      minDurationNanos <- longField(root, "min_duration_nanos")
+      medianDurationNanos <- longField(root, "median_duration_nanos")
+      maxDurationNanos <- longField(root, "max_duration_nanos")
+    yield Measurement(
+      workload = Workload(workloadId, workloadKind, Path.of(path)),
+      iterations = iterations.toInt,
+      minDurationNanos = minDurationNanos,
+      medianDurationNanos = medianDurationNanos,
+      maxDurationNanos = maxDurationNanos
+    )
+
+  private def asObject(json: Json, context: String): Either[VeriqenError, Map[String, Json]] =
+    json match
+      case Json.JObj(fields) => Right(fields.toMap)
+      case _ => Left(error("benchmark.invalid-json", s"Expected object for $context"))
+
+  private def expectString(root: Map[String, Json], key: String, expected: String): Either[VeriqenError, Unit] =
+    stringField(root, key).flatMap { value =>
+      if value == expected then Right(())
+      else Left(error("benchmark.invalid-json", s"Expected '$key' to be '$expected' but found '$value'"))
+    }
+
+  private def stringField(root: Map[String, Json], key: String): Either[VeriqenError, String] =
+    root.get(key) match
+      case Some(Json.JStr(value)) => Right(value)
+      case Some(_) => Left(error("benchmark.invalid-json", s"Expected string field '$key'"))
+      case None => Left(error("benchmark.invalid-json", s"Missing required field '$key'"))
+
+  private def longField(root: Map[String, Json], key: String): Either[VeriqenError, Long] =
+    root.get(key) match
+      case Some(Json.JNum(value)) => Right(value)
+      case Some(_) => Left(error("benchmark.invalid-json", s"Expected numeric field '$key'"))
+      case None => Left(error("benchmark.invalid-json", s"Missing required field '$key'"))
+
+  private def arrayField(root: Map[String, Json], key: String): Either[VeriqenError, List[Json]] =
+    root.get(key) match
+      case Some(Json.JArr(values)) => Right(values)
+      case Some(_) => Left(error("benchmark.invalid-json", s"Expected array field '$key'"))
+      case None => Left(error("benchmark.invalid-json", s"Missing required field '$key'"))
+
+  private def stringArrayField(root: Map[String, Json], key: String): Either[VeriqenError, List[String]] =
+    arrayField(root, key).flatMap(sequenceStringValues)
+
+  private def sequenceStringValues(values: List[Json]): Either[VeriqenError, List[String]] =
+    sequence(values.map {
+      case Json.JStr(value) => Right(value)
+      case _ => Left(error("benchmark.invalid-json", "Expected string array item"))
+    })
+
+  private def sequence[A](values: List[Either[VeriqenError, A]]): Either[VeriqenError, List[A]] =
+    values.foldRight[Either[VeriqenError, List[A]]](Right(Nil)) { (item, acc) =>
+      for
+        head <- item
+        tail <- acc
+      yield head :: tail
+    }
+
+  private def jsonErrorToBenchmark(error: VeriqenError): VeriqenError =
+    error.copy(category = ErrorCategory.Cli, code = error.code.replace("json.", "benchmark.json."))
+
+  private def error(code: String, message: String): VeriqenError =
+    VeriqenError(code, ErrorCategory.Cli, message, None)

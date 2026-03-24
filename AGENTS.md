@@ -603,4 +603,13 @@ This repository inherits the general persona and memory guidance from
 - That felt important because the project's performance stance is no longer only an
   aspiration or manifesto line; it is starting to become something the toolchain can
   actually emit and therefore something an AI maintainer can reason about directly.
+
+### 2026-03-24: performance regressions became gateable
+
+- We pushed the benchmark work one step further: `benchmark compare` and `benchmark gate`
+  can now compare a fresh run against a saved baseline report and emit machine-readable
+  regression results.
+- That means compile latency and runtime envelope are starting to enter the same kind of
+  explicit maintenance loop as migrations and syntax confusion, which feels very right
+  for Veriqen.
 </INSTRUCTIONS>

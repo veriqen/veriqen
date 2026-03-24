@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/performance/performance-gate-report.schema.json",
+  "title": "Veriqen Performance Gate Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "suite_id",
+    "toolchain_version",
+    "profile",
+    "baseline_path",
+    "status",
+    "thresholds",
+    "metrics",
+    "failed_checks",
+    "comparisons"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "performance-gate-report" },
+    "suite_id": { "type": "string" },
+    "toolchain_version": { "type": "string" },
+    "profile": { "enum": ["default", "strict"] },
+    "baseline_path": { "type": "string" },
+    "status": { "enum": ["passed", "failed"] },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compile_regression_pct_max", "run_regression_pct_max"],
+      "properties": {
+        "compile_regression_pct_max": { "type": "integer", "minimum": 0 },
+        "run_regression_pct_max": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_compile_regression_pct", "max_run_regression_pct"],
+      "properties": {
+        "max_compile_regression_pct": { "type": "integer", "minimum": 0 },
+        "max_run_regression_pct": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "failed_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["metric", "actual_pct", "maximum_pct"],
+        "properties": {
+          "metric": { "enum": ["compile_regression_pct", "run_regression_pct"] },
+          "actual_pct": { "type": "integer", "minimum": 0 },
+          "maximum_pct": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "comparisons": {
+      "$ref": "performance-envelope-comparison.schema.json#/properties/comparisons"
+    }
+  }
+}

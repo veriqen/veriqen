@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veriqen.dev/schemas/performance/performance-envelope-comparison.schema.json",
+  "title": "Veriqen Performance Envelope Comparison",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "suite_id",
+    "toolchain_version",
+    "profile",
+    "default_native_policy",
+    "baseline_path",
+    "comparisons",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": { "const": "1" },
+    "kind": { "const": "performance-envelope-comparison" },
+    "suite_id": { "type": "string" },
+    "toolchain_version": { "type": "string" },
+    "profile": { "type": "string" },
+    "default_native_policy": { "type": "string" },
+    "baseline_path": { "type": "string" },
+    "comparisons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workload_id",
+          "workload_kind",
+          "baseline_median_duration_nanos",
+          "current_median_duration_nanos",
+          "regression_pct"
+        ],
+        "properties": {
+          "workload_id": { "type": "string" },
+          "workload_kind": { "enum": ["compile", "run"] },
+          "baseline_median_duration_nanos": { "type": "integer", "minimum": 1 },
+          "current_median_duration_nanos": { "type": "integer", "minimum": 1 },
+          "regression_pct": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workload_count",
+        "max_compile_regression_pct",
+        "max_run_regression_pct"
+      ],
+      "properties": {
+        "workload_count": { "type": "integer", "minimum": 0 },
+        "max_compile_regression_pct": { "type": "integer", "minimum": 0 },
+        "max_run_regression_pct": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

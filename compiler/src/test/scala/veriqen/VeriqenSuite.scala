@@ -528,6 +528,40 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"workload_id\":\"run::use_option_main\""))
   }
 
+  test("benchmark compare returns machine-readable regression report") {
+    val baseline = writePerformanceBaseline(1_000_000_000L)
+    val result = Main.dispatch(List("benchmark", "compare", "--baseline", baseline.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"performance-envelope-comparison\""))
+    assert(json.contains("\"suite_id\":\"bootstrap-performance-v0\""))
+    assert(json.contains("\"baseline_path\":"))
+    assert(json.contains("\"workload_id\":\"compile::pure_identity\""))
+    assert(json.contains("\"regression_pct\""))
+  }
+
+  test("benchmark gate passes against a generous baseline") {
+    val baseline = writePerformanceBaseline(1_000_000_000L)
+    val result = Main.dispatch(List("benchmark", "gate", "--baseline", baseline.toString, "--profile", "default", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"performance-gate-report\""))
+    assert(json.contains("\"profile\":\"default\""))
+    assert(json.contains("\"status\":\"passed\""))
+    assert(json.contains("\"failed_checks\":[]"))
+  }
+
+  test("benchmark gate fails against a tiny baseline") {
+    val baseline = writePerformanceBaseline(1L)
+    val result = Main.dispatch(List("benchmark", "gate", "--baseline", baseline.toString, "--profile", "strict", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"performance-gate-report\""))
+    assert(json.contains("\"profile\":\"strict\""))
+    assert(json.contains("\"status\":\"failed\""))
+    assert(json.contains("\"metric\":\"compile_regression_pct\""))
+  }
+
   test("query unsafe-boundary returns boundary metadata") {
     val result = Main.dispatch(List("query", "unsafe-boundary", "boundary::workspace-manifest-filesystem", "--format", "json"))
     assert(result.isRight)
@@ -937,6 +971,20 @@ class VeriqenSuite extends munit.FunSuite:
         |""".stripMargin
     )
     workspace
+
+  private def writePerformanceBaseline(medianDurationNanos: Long): Path =
+    val path = Files.createTempFile("veriqen-performance-baseline-", ".json")
+    path.toFile.deleteOnExit()
+    Files.writeString(
+      path,
+      s"""{"schema_version":"1","kind":"performance-envelope-report","suite_id":"bootstrap-performance-v0","toolchain_version":"0.1.0-dev","profile":"bootstrap-interpreter","default_native_policy":"fast-first-minimal-optimization","notes":["synthetic baseline"],"workloads":[
+         |{"workload_id":"compile::pure_identity","workload_kind":"compile","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos},
+         |{"workload_id":"compile::use_option_main","workload_kind":"compile","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos},
+         |{"workload_id":"run::string_io","workload_kind":"run","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos},
+         |{"workload_id":"run::use_option_main","workload_kind":"run","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos}
+         |],"summary":{"workload_count":4,"compile_workload_count":2,"run_workload_count":2,"total_median_duration_nanos":${medianDurationNanos * 4}}}""".stripMargin
+    )
+    path
 
   private def createImportedValWorkspace(): Path =
     val workspace = Files.createTempDirectory("veriqen-import-val-workspace-")

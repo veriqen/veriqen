@@ -141,11 +141,16 @@ The bootstrap repository now also exposes a first machine-readable benchmark ent
 
 ```bash
 ./veriqen benchmark envelope --format json
+./veriqen benchmark compare --baseline baseline-performance.json --format json
+./veriqen benchmark gate --baseline baseline-performance.json --profile default --format json
 ```
 
 This currently measures the bootstrap interpreter/checker pipeline rather than a native
 backend, but it already establishes the reporting shape that later native profiles should
 reuse.
+
+`compare` and `gate` exist so that performance regressions can become an explicit
+maintenance input instead of being buried in ad hoc benchmark notes.
 
 This turns "performance matters" from a vague aspiration into maintenance-visible policy.
 
