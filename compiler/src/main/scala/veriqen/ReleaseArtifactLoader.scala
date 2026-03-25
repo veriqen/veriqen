@@ -9,9 +9,18 @@ object ReleaseArtifactLoader:
       "action::workspace::set-toolchain-version" -> "workspace::toolchain-version-pin",
       SourceMigration.RenameEffectKeywordActionId -> "syntax::effect-clause-keyword"
     )
+  private val KnownAutomaticActionLayers =
+    Map(
+      "action::workspace::set-toolchain-version" -> ReleaseRegistry.MigrationLayer.Manifest,
+      SourceMigration.RenameEffectKeywordActionId -> ReleaseRegistry.MigrationLayer.Source
+    )
   private val KnownInteractiveActionBindings =
     Map(
       "action::workspace::set-mixed-version-policy" -> "workspace::mixed-version-policy"
+    )
+  private val KnownInteractiveActionLayers =
+    Map(
+      "action::workspace::set-mixed-version-policy" -> ReleaseRegistry.MigrationLayer.Manifest
     )
   private val KnownReviewSiteBindings =
     Map(
@@ -184,6 +193,7 @@ object ReleaseArtifactLoader:
       _ <- validateAutomaticActionImplementations(transition)
       _ <- validateInteractiveActionImplementations(transition)
       _ <- validateReviewSiteImplementations(transition)
+      _ <- validateRuntimeSurfaceMetadataContracts(transition)
       _ <- validateTopLevelValidationSurface(transition)
     yield transition
 
@@ -583,6 +593,56 @@ object ReleaseArtifactLoader:
         )
       case None =>
         Right(())
+
+  private def validateRuntimeSurfaceMetadataContracts(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    for
+      _ <- validateActionLayerContracts(transition, KnownAutomaticActionLayers)
+      _ <- validateActionLayerContracts(transition, KnownInteractiveActionLayers)
+      _ <- validateReviewSiteCandidateContracts(transition)
+    yield ()
+
+  private def validateActionLayerContracts(
+      transition: ReleaseRegistry.ReleaseTransition,
+      expectedLayers: Map[String, ReleaseRegistry.MigrationLayer]
+  ): Either[VeriqenError, Unit] =
+    transition.actions.find { action =>
+      expectedLayers.get(action.actionId).exists(expected => action.layer != expected)
+    } match
+      case Some(action) =>
+        val expected = expectedLayers(action.actionId)
+        Left(
+          migrationError(
+            "migration.release-artifact-runtime-surface-layer-mismatch",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} binds action '${action.actionId}' to layer '${action.layer.wireValue}', but bootstrap runtime expects '${expected.wireValue}'"
+          )
+        )
+      case None =>
+        Right(())
+
+  private def validateReviewSiteCandidateContracts(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.reviewSites.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+      case (Right(_), site) =>
+        for
+          resolution <- WorkspaceManifest.resolutionHint(site.entityId, transition.toVersion, None)
+          resolutionObj <- asObject(resolution, "workspace resolution hint")
+          expectedCandidates <- stringArrayField(resolutionObj, "accepted_values")
+          _ <-
+            if site.candidates.sorted == expectedCandidates.sorted then Right(())
+            else
+              Left(
+                migrationError(
+                  "migration.release-artifact-review-site-candidate-mismatch",
+                  s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} declares review site '${site.siteId}' with candidates ${site.candidates.sorted.mkString("[", ", ", "]")}, but bootstrap runtime expects ${expectedCandidates.sorted.mkString("[", ", ", "]")}"
+                )
+              )
+        yield ()
+      case (left @ Left(_), _) =>
+        left
+    }
 
   private def validateTopLevelValidationSurface(
       transition: ReleaseRegistry.ReleaseTransition

@@ -232,6 +232,11 @@ rejects artifacts that reuse a bootstrap action or review-site id for a differen
 entity, because that would make progress tracking and resolution hints disagree about
 what the id actually means.
 
+It also binds those known runtime surfaces to the metadata that bootstrap execution
+actually expects: action ids must keep their expected migration layer, and review sites
+must keep candidate sets aligned with the accepted values returned by the workspace
+resolution hints they point to.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

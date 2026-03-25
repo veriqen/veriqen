@@ -851,6 +851,48 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("action::workspace::set-mixed-version-policy"))
   }
 
+  test("release validate-artifact rejects automatic actions whose runtime layer does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\",\n      \"rule_id\": \"workspace.set-toolchain-version\",\n      \"layer\": \"manifest\"",
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\",\n      \"rule_id\": \"workspace.set-toolchain-version\",\n      \"layer\": \"source\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-layer-mismatch"))
+    assert(error.contains("action::workspace::set-toolchain-version"))
+  }
+
+  test("release validate-artifact rejects non-automatic actions whose runtime layer does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy\",\n      \"layer\": \"manifest\"",
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy\",\n      \"layer\": \"source\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-layer-mismatch"))
+    assert(error.contains("action::workspace::set-mixed-version-policy"))
+  }
+
   test("release validate-artifact rejects review sites without bootstrap resolvers") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
@@ -890,6 +932,27 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isLeft)
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.release-artifact-runtime-surface-entity-mismatch"))
+    assert(error.contains("review::workspace::migration-policy"))
+  }
+
+  test("release validate-artifact rejects review sites whose candidates diverge from runtime resolution hints") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"candidates\": [\n        \"strict\",\n        \"staged\"\n      ]",
+          "\"candidates\": [\n        \"allow\",\n        \"forbid\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-review-site-candidate-mismatch"))
     assert(error.contains("review::workspace::migration-policy"))
   }
 
