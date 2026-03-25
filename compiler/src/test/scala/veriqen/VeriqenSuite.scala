@@ -788,6 +788,66 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("action::workspace::unknown-automatic"))
   }
 
+  test("release validate-artifact rejects auto-migratable changes without migration availability") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replaceFirst("\"compatibility\": \"auto-migratable\",\\s+\"migration_available\": true", "\"compatibility\": \"auto-migratable\",\n      \"migration_available\": false")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-migration-availability-mismatch"))
+    assert(error.contains("syntax::effect-clause-keyword"))
+  }
+
+  test("release validate-artifact rejects review-migratable changes without migration availability") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"compatibility\": \"review-migratable\",\n      \"migration_available\": true",
+          "\"compatibility\": \"review-migratable\",\n      \"migration_available\": false"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-migration-availability-mismatch"))
+    assert(error.contains("workspace::migration-policy"))
+  }
+
+  test("release validate-artifact rejects blocked changes that still claim migration availability") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"compatibility\": \"blocked\",\n      \"migration_available\": false",
+          "\"compatibility\": \"blocked\",\n      \"migration_available\": true"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-migration-availability-mismatch"))
+    assert(error.contains("workspace::mixed-version-policy"))
+  }
+
   test("release validate-index reports loaded release pairs") {
     val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
     val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))

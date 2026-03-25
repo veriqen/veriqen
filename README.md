@@ -213,6 +213,10 @@ Bootstrap release artifacts also cannot claim unsupported automatic migration st
 If an action is marked `automatic`, `release validate-artifact` now rejects it unless
 the bootstrap runtime already has a concrete handler for that action id.
 
+The same validator now also keeps `compatibility` and `migration_available` aligned for
+release changes. In bootstrap metadata, `auto-migratable` and `review-migratable`
+changes must actually claim migration availability, while `blocked` changes must not.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

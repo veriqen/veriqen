@@ -169,6 +169,7 @@ object ReleaseArtifactLoader:
         missing => s"Review site refers to unknown semantic change entity '$missing' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
       )
       _ <- validateChangeRequirements(transition)
+      _ <- validateChangeCompatibilityContracts(transition)
       _ <- validateActionContracts(transition, changeByEntity)
       _ <- validateAutomaticActionImplementations(transition)
       _ <- validateTopLevelValidationSurface(transition)
@@ -384,6 +385,29 @@ object ReleaseArtifactLoader:
     transition.changes.foldLeft[Either[VeriqenError, Unit]](Right(())) {
       case (Right(_), change) =>
         MaintainerMetadata.validateValidationIds(change.validationRequirements.distinct.sorted).map(_ => ())
+      case (left @ Left(_), _) =>
+        left
+    }
+
+  private def validateChangeCompatibilityContracts(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.changes.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+      case (Right(_), change) =>
+        val expectedMigrationAvailable =
+          change.compatibility match
+            case ReleaseRegistry.CompatibilityClass.AutoMigratable => true
+            case ReleaseRegistry.CompatibilityClass.ReviewMigratable => true
+            case ReleaseRegistry.CompatibilityClass.Blocked => false
+            case _ => change.migrationAvailable
+        if change.migrationAvailable == expectedMigrationAvailable then Right(())
+        else
+          Left(
+            migrationError(
+              "migration.release-artifact-migration-availability-mismatch",
+              s"Semantic change entity '${change.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion} uses compatibility '${change.compatibility.wireValue}' but migration_available is ${change.migrationAvailable}"
+            )
+          )
       case (left @ Left(_), _) =>
         left
     }
