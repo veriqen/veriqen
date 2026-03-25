@@ -246,6 +246,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("None"))
   }
 
+  test("non-exhaustive int match without catch-all is rejected statically") {
+    val result = Main.dispatch(List("check", err("non_exhaustive_int").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.non-exhaustive-match"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("catch-all"))
+    assert(error.contains("Int"))
+  }
+
   test("match case after top-level catch-all is rejected statically") {
     val result = Main.dispatch(List("check", err("unreachable_bool_catch_all").toString))
     assert(result.isLeft)
@@ -262,6 +272,20 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("type.unreachable-match-case"))
     assert(error.contains("\"category\":\"type\""))
     assert(error.contains("Some"))
+  }
+
+  test("duplicate int literal case is rejected statically") {
+    val result = Main.dispatch(List("check", err("unreachable_int_case").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unreachable-match-case"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("literal '1'"))
+  }
+
+  test("int match with catch-all remains runnable") {
+    val result = Main.dispatch(List("run", ok("int_match_with_catch_all").toString))
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"int_match_with_catch_all","result":"42","output":[]}""")
   }
 
   test("duplicate top-level parameter names are rejected statically") {

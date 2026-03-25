@@ -707,6 +707,15 @@ object Checker:
       val patterns = typedCases.map(_.pattern)
       val missing = missingTopLevelCases(normalizedType, patterns)
       if missing.isEmpty then Right(())
+      else if requiresTopLevelCatchAll(normalizedType) then
+        Left(
+          VeriqenError(
+            "type.non-exhaustive-match",
+            ErrorCategory.Type,
+            s"Non-exhaustive match on ${normalizedType.render}. This bootstrap checker requires a catch-all case for open-domain matches.",
+            Some(span)
+          )
+        )
       else
         Left(
           VeriqenError(
@@ -753,6 +762,12 @@ object Checker:
                 boolCoverage(priorPatterns).contains(value)
               case _ =>
                 false
+          case IntType =>
+            currentPattern match
+              case TypedLiteralPattern("int", value, _) =>
+                intCoverage(priorPatterns).contains(value)
+              case _ =>
+                false
           case UnitType =>
             currentPattern match
               case _: TypedWildcardPattern | _: TypedNamePattern =>
@@ -775,6 +790,8 @@ object Checker:
       pattern match
         case TypedConstructorPattern(name, _, _) =>
           s"Unreachable match case for constructor '$name'; earlier cases already cover this pattern."
+        case TypedLiteralPattern("int", value, _) =>
+          s"Unreachable match case for literal '$value'; earlier cases already cover this pattern."
         case TypedLiteralPattern("bool", value, _) =>
           s"Unreachable match case for literal '$value'; earlier cases already cover this pattern."
         case TypedLiteralPattern("unit", _, _) =>
@@ -787,6 +804,11 @@ object Checker:
     private def boolCoverage(patterns: List[TypedPattern]): Set[String] =
       patterns.collect {
         case TypedLiteralPattern("bool", value, _) => value
+      }.toSet
+
+    private def intCoverage(patterns: List[TypedPattern]): Set[String] =
+      patterns.collect {
+        case TypedLiteralPattern("int", value, _) => value
       }.toSet
 
     private def enumCoverage(patterns: List[TypedPattern]): Set[String] =
@@ -808,9 +830,16 @@ object Checker:
                 val coveredConstructors = enumCoverage(patterns)
                 enumInfo.cases.keys.toList.sorted.filterNot(coveredConstructors.contains)
               case None =>
-                Nil
+                List("<catch-all>")
           case _ =>
-            Nil
+            List("<catch-all>")
+
+    private def requiresTopLevelCatchAll(scrutineeType: Type): Boolean =
+      scrutineeType match
+        case BoolType => false
+        case UnitType => false
+        case NamedType(enumName, _) => signatures.enums.get(enumName).isEmpty
+        case _ => true
 
     private def isTopLevelCatchAllPattern(pattern: TypedPattern): Boolean =
       pattern match

@@ -1,0 +1,10 @@
+fn classify(value: Int): Int {
+  value match {
+    case 0 => 10
+    case 1 => 20
+  }
+}
+
+fn main(): Int {
+  classify(2)
+}

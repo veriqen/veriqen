@@ -330,6 +330,7 @@ object MaintainerMetadata:
           "typed expressions are normalized after type inference",
           "constructor and branch usage is checked against known ADT signatures",
           "basic match exhaustiveness and unreachable-case checks reject obviously dead branches",
+          "open-domain matches require a top-level catch-all when bootstrap exhaustiveness cannot close the pattern space",
           "local binder conflicts are rejected so name resolution stays explicit across parameters, blocks, and patterns",
           "imported term-name conflicts are rejected so cross-module value/function/constructor resolution stays explicit"
         ),
@@ -339,6 +340,7 @@ object MaintainerMetadata:
           "checker/match-branch-types",
           "checker/match-exhaustiveness",
           "checker/match-reachability",
+          "checker/match-open-domain",
           "checker/local-binder-conflicts",
           "checker/import-term-conflicts"
         )

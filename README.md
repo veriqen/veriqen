@@ -143,9 +143,10 @@ implementation now also ratchets the actual language core forward through canoni
 `fn`-based declarations, `String` literals plus `String` concatenation / `printString`,
 first-class `fn` literals with lexical closure capture, static match exhaustiveness
 checks for `Bool`, `Unit`, and enum constructor coverage, basic unreachable match-case
-rejection for catch-all and irrefutably covered branches, rejection of local binder
-conflicts for parameters / block locals / pattern bindings, and minimal multi-file
-module loading through explicit sibling `use` declarations.
+rejection for catch-all, duplicate `Int` literals, and irrefutably covered branches,
+rejection of local binder conflicts for parameters / block locals / pattern bindings,
+open-domain `match` rejection unless a top-level catch-all is present, and minimal
+multi-file module loading through explicit sibling `use` declarations.
 
 Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
 slice intentionally keeps module loading direct and explicit: no wildcard imports, no
