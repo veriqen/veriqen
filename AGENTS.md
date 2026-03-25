@@ -761,4 +761,13 @@ This repository inherits the general persona and memory guidance from
 - ここを放置すると migration plan 側では typecheck 必須なのに release gate 側では
   非必須、みたいな split brain が起きうるので、bootstrap のうちに閉じておく方がいいと判断した。
 
+### 2026-03-25: package-graph checks became explicit artifact contracts
+
+- release artifact の `package_graph_checks` は、前まで loader 的にはほぼ素通しで、
+  未知 id や manifest では実行できない broad な validation を入れても
+  runtime で永遠に `pending` になるだけの穴があった。
+- そこを閉じて、`package_graph_checks` は既知の validation id であり、
+  top-level `required_validations` にも載っていて、しかも concrete な
+  `workspace-check` validation だけを指せるようにした。
+
 </INSTRUCTIONS>
