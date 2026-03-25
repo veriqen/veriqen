@@ -92,6 +92,7 @@ Run commands through the repository-local launcher:
 ./veriqen benchmark compare --baseline baseline-performance.json --format json
 ./veriqen benchmark gate --baseline baseline-performance.json --profile default --format json
 ./veriqen inspect workspace examples --format json
+./veriqen query release-index --format json
 ./veriqen query release-pair --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen query release-gate examples --from 0.0.9-dev --to 0.1.0-dev --format json
 ./veriqen query entity workspace::migration-policy --format json
@@ -162,6 +163,9 @@ registry now reads an indexed release-artifact manifest, which widens the canoni
 for adding more release pairs without hardcoding each transition in Scala.
 The CLI can now also query a concrete release pair directly and validate local release
 artifacts / release indexes as machine-readable maintenance inputs.
+`query release-index` exposes the canonical registry resource plus the currently loaded
+release-pair artifact references, so an AI maintainer can see what the registry contains
+before choosing a pair-specific path.
 
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,

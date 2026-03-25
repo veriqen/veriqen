@@ -7,6 +7,8 @@ object QueryCli:
 
   def dispatch(args: List[String]): Option[Either[VeriqenError, Json]] =
     args match
+      case "query" :: "release-index" :: rest =>
+        Some(releaseIndex(rest))
       case "query" :: "release-pair" :: rest =>
         Some(releasePair(rest))
       case "query" :: "release-gate" :: targetPath :: rest =>
@@ -49,6 +51,13 @@ object QueryCli:
       toVersion <- requiredOption(options, "--to", "query release-pair")
       _ <- validateCommonOptions(options)
       record <- ReleaseRegistry.releasePair(fromVersion, toVersion)
+    yield record
+
+  private def releaseIndex(args: List[String]): Either[VeriqenError, Json] =
+    for
+      options <- parseOptions(args, Set("--format", "--schema-version"))
+      _ <- validateCommonOptions(options)
+      record <- ReleaseRegistry.releaseIndex
     yield record
 
   private def passContract(passId: String, args: List[String]): Either[VeriqenError, Json] =

@@ -4,48 +4,60 @@ import java.nio.file.{Files, Path}
 import scala.util.Using
 
 object ReleaseArtifactLoader:
+  final case class IndexedTransition(reference: String, transition: ReleaseRegistry.ReleaseTransition)
+
+  final case class ReleaseIndexDocument(resources: List[String], indexedTransitions: List[IndexedTransition]):
+    def transitionsByPair: Map[(String, String), ReleaseRegistry.ReleaseTransition] =
+      indexedTransitions.map(item => (item.transition.fromVersion, item.transition.toVersion) -> item.transition).toMap
+
   def loadResource(resourcePath: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
     readResource(resourcePath).flatMap(parseTransition)
 
   def loadIndex(resourcePath: String): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
+    loadIndexDocument(resourcePath).map(_.transitionsByPair)
+
+  def loadIndexDocument(resourcePath: String): Either[VeriqenError, ReleaseIndexDocument] =
     readResource(resourcePath).flatMap(source => parseIndex(source, reference => loadReference(None, reference)))
 
   def loadFile(path: Path): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
     readFile(path).flatMap(parseTransition)
 
   def loadIndexFile(path: Path): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
+    loadIndexFileDocument(path).map(_.transitionsByPair)
+
+  def loadIndexFileDocument(path: Path): Either[VeriqenError, ReleaseIndexDocument] =
     for
       source <- readFile(path)
-      transitions <- parseIndex(source, reference => loadReference(Some(path), reference))
-    yield transitions
+      index <- parseIndex(source, reference => loadReference(Some(path), reference))
+    yield index
 
   private def parseIndex(
       source: String,
       loadTransition: String => Either[VeriqenError, ReleaseRegistry.ReleaseTransition]
-  ): Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]] =
+  ): Either[VeriqenError, ReleaseIndexDocument] =
     for
       json <- JsonParser.parse(source)
       root <- asObject(json, "release artifact index root")
       _ <- expectString(root, "schema_version", "1")
       _ <- expectString(root, "kind", "release-index")
       resources <- stringArrayField(root, "resources")
-      transitions <- resources.foldLeft[Either[VeriqenError, Map[(String, String), ReleaseRegistry.ReleaseTransition]]](Right(Map.empty)) {
+      indexedTransitions <- resources.foldLeft[Either[VeriqenError, List[IndexedTransition]]](Right(Nil)) {
         case (Right(acc), resource) =>
           loadTransition(resource).flatMap { transition =>
             val key = (transition.fromVersion, transition.toVersion)
-            if acc.contains(key) then
+            if acc.exists(item => (item.transition.fromVersion, item.transition.toVersion) == key) then
               Left(
                 migrationError(
                   "migration.release-artifact-duplicate-pair",
                   s"Duplicate release transition for ${transition.fromVersion} -> ${transition.toVersion}"
                 )
               )
-            else Right(acc + (key -> transition))
+            else Right(acc :+ IndexedTransition(resource, transition))
           }
         case (left @ Left(_), _) =>
           left
       }
-    yield transitions
+    yield ReleaseIndexDocument(resources, indexedTransitions)
 
   private def loadReference(indexPath: Option[Path], reference: String): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
     if reference.startsWith("/") then loadResource(reference)

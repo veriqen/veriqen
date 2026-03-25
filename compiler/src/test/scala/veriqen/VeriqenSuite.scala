@@ -471,6 +471,19 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("action::workspace::set-toolchain-version"))
   }
 
+  test("query release-index returns canonical registry summary") {
+    val result = Main.dispatch(List("query", "release-index", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"release-index\""))
+    assert(json.contains(""""index_resource":"/veriqen/releases/index.json""""))
+    assert(json.contains("\"pair_count\":2"))
+    assert(json.contains(""""artifact_reference":"/veriqen/releases/0.0.9-dev--0.1.0-dev.json""""))
+    assert(json.contains(s""""from_version":"$previousVersion""""))
+    assert(json.contains(s""""to_version":"$currentVersion""""))
+    assert(json.contains(""""artifact_reference":"/veriqen/releases/0.1.0-dev--0.1.0-dev.json""""))
+  }
+
   test("release validate-artifact accepts a release transition file") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val result = Main.dispatch(List("release", "validate-artifact", artifact.toString, "--format", "json"))

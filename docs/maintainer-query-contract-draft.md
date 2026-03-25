@@ -40,7 +40,13 @@ amounts of unrelated state.
 
 ## 3. Command families
 
-### 3.1 `veriqen query release-pair`
+### 3.1 `veriqen query release-index`
+
+Returns the canonical release-index record that the current toolchain is using.
+This lets an AI maintainer inspect which artifact references are active in the registry
+before selecting a concrete release pair.
+
+### 3.2 `veriqen query release-pair`
 
 Returns the canonical release-transition record for a concrete release pair.
 The bootstrap record now also carries the release-pair performance baseline that must be
@@ -49,7 +55,7 @@ defines which threshold set the release should obey.
 The nested validation payload also carries explicit `required_validations`, so the
 release artifact itself can state which validation ids belong to the acceptance surface.
 
-### 3.2 `veriqen query release-gate`
+### 3.3 `veriqen query release-gate`
 
 Returns a release-readiness decision for a concrete workspace and release pair.
 The response embeds the performance gate result evaluated against the release-pair's saved
@@ -71,46 +77,47 @@ The same response now also carries `required_test_details`,
 `required_benchmark_details`, and `required_behavior_regression_details`, so an AI
 maintainer can inspect the declared acceptance surface directly from the gate response.
 
-### 3.3 `veriqen query pass-contract`
+### 3.4 `veriqen query pass-contract`
 
 Returns the contract for a named compiler or migration pass.
 
-### 3.4 `veriqen query entity`
+### 3.5 `veriqen query entity`
 
 Returns curated maintainer metadata for a stable entity identifier.
 
-### 3.5 `veriqen query validation`
+### 3.6 `veriqen query validation`
 
 Returns the definition of a named validation obligation.
 
-### 3.6 `veriqen query test`
+### 3.7 `veriqen query test`
 
 Returns the definition of a named test obligation from the acceptance surface.
 
-### 3.7 `veriqen query benchmark`
+### 3.8 `veriqen query benchmark`
 
 Returns the definition of a named benchmark obligation from the acceptance surface.
 
-### 3.8 `veriqen query behavior-regression`
+### 3.9 `veriqen query behavior-regression`
 
 Returns the definition of a named behavior regression, including its canonical fixture
 path and expected golden output.
 
-### 3.9 `veriqen query invariant`
+### 3.10 `veriqen query invariant`
 
 Returns the definition of a named invariant.
 
-### 3.10 `veriqen query unsafe-boundary`
+### 3.11 `veriqen query unsafe-boundary`
 
 Returns the description of a named unsafe or governance boundary.
 
-### 3.11 `veriqen query impact`
+### 3.12 `veriqen query impact`
 
 Returns the maintenance impact summary for a release-pair entity.
 
 ## 4. Initial schema targets
 
 - [`schemas/release/release-transition.schema.json`](../schemas/release/release-transition.schema.json)
+- [`schemas/maintainer/release-index.schema.json`](../schemas/maintainer/release-index.schema.json)
 - [`schemas/maintainer/release-gate.schema.json`](../schemas/maintainer/release-gate.schema.json)
 - [`schemas/maintainer/entity.schema.json`](../schemas/maintainer/entity.schema.json)
 - [`schemas/maintainer/pass-contract.schema.json`](../schemas/maintainer/pass-contract.schema.json)

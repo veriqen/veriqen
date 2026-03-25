@@ -4,8 +4,42 @@ import java.nio.file.Path
 
 object ReleaseRegistry:
   val BootstrapSeedVersion = "0.0.9-dev"
+  val CanonicalIndexResource = "/veriqen/releases/index.json"
 
   private val currentVersion = MigrationCli.CurrentToolchainVersion
+
+  def releaseIndex: Either[VeriqenError, Json] =
+    indexDocument.map { index =>
+      val pairs = index.indexedTransitions
+        .sortBy(item => (item.transition.fromVersion, item.transition.toVersion))
+        .map { item =>
+          val transition = item.transition
+          Json.obj(
+            "artifact_reference" -> Json.str(item.reference),
+            "from_version" -> Json.str(transition.fromVersion),
+            "to_version" -> Json.str(transition.toVersion),
+            "performance_baseline" -> Json.str(transition.performanceBaseline),
+            "performance_profile" -> Json.str(transition.performanceProfile),
+            "change_count" -> Json.num(transition.changes.length),
+            "action_count" -> Json.num(transition.actions.length),
+            "review_site_count" -> Json.num(transition.reviewSites.length),
+            "required_validation_count" -> Json.num(transition.validation.requiredValidationIds.distinct.length),
+            "required_test_count" -> Json.num(transition.validation.requiredTests.distinct.length),
+            "required_benchmark_count" -> Json.num(transition.validation.requiredBenchmarks.distinct.length),
+            "required_behavior_regression_count" -> Json.num(transition.validation.behaviorRegressions.distinct.length),
+            "requires_typecheck" -> Json.bool(transition.validation.requiresTypecheck)
+          )
+        }
+      Json.obj(
+        "schema_version" -> Json.str("1"),
+        "kind" -> Json.str("release-index"),
+        "toolchain_version" -> Json.str(currentVersion),
+        "index_resource" -> Json.str(CanonicalIndexResource),
+        "resources" -> Json.arr(index.resources.map(Json.str)*),
+        "pair_count" -> Json.num(pairs.length),
+        "pairs" -> Json.arr(pairs*)
+      )
+    }
 
   def semanticDelta(fromVersion: String, toVersion: String): Either[VeriqenError, Json] =
     transitionFor(fromVersion, toVersion).map(_.semanticDeltaJson(currentVersion))
@@ -51,7 +85,7 @@ object ReleaseRegistry:
     transitionFor(fromVersion, toVersion).flatMap(_.impactSummaryJson(entityId, currentVersion, targetPath))
 
   private def transitionFor(fromVersion: String, toVersion: String): Either[VeriqenError, ReleaseTransition] =
-    transitions.flatMap { index =>
+    transitionsByPair.flatMap { index =>
       index
         .get((fromVersion, toVersion))
         .toRight(
@@ -64,8 +98,11 @@ object ReleaseRegistry:
         )
     }
 
-  private lazy val transitions: Either[VeriqenError, Map[(String, String), ReleaseTransition]] =
-    ReleaseArtifactLoader.loadIndex("/veriqen/releases/index.json")
+  private lazy val indexDocument: Either[VeriqenError, ReleaseArtifactLoader.ReleaseIndexDocument] =
+    ReleaseArtifactLoader.loadIndexDocument(CanonicalIndexResource)
+
+  private lazy val transitionsByPair: Either[VeriqenError, Map[(String, String), ReleaseTransition]] =
+    indexDocument.map(_.transitionsByPair)
 
   enum CompatibilityClass(val wireValue: String):
     case Transparent extends CompatibilityClass("transparent")
