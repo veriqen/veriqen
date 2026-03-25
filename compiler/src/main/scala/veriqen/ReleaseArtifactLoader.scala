@@ -4,6 +4,12 @@ import java.nio.file.{Files, Path}
 import scala.util.Using
 
 object ReleaseArtifactLoader:
+  private val KnownAutomaticActionIds =
+    Set(
+      "action::workspace::set-toolchain-version",
+      SourceMigration.RenameEffectKeywordActionId
+    )
+
   final case class IndexedTransition(reference: String, transition: ReleaseRegistry.ReleaseTransition)
 
   final case class ReleaseIndexDocument(resources: List[String], indexedTransitions: List[IndexedTransition]):
@@ -164,6 +170,7 @@ object ReleaseArtifactLoader:
       )
       _ <- validateChangeRequirements(transition)
       _ <- validateActionContracts(transition, changeByEntity)
+      _ <- validateAutomaticActionImplementations(transition)
       _ <- validateTopLevelValidationSurface(transition)
     yield transition
 
@@ -413,6 +420,20 @@ object ReleaseArtifactLoader:
       case (left @ Left(_), _) =>
         left
     }
+
+  private def validateAutomaticActionImplementations(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.actions.find(action => action.mode == ReleaseRegistry.ActionMode.Automatic && !KnownAutomaticActionIds.contains(action.actionId)) match
+      case Some(action) =>
+        Left(
+          migrationError(
+            "migration.release-artifact-unknown-automatic-action",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} declares automatic action '${action.actionId}', but bootstrap runtime has no handler for it"
+          )
+        )
+      case None =>
+        Right(())
 
   private def validateTopLevelValidationSurface(
       transition: ReleaseRegistry.ReleaseTransition

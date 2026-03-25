@@ -209,6 +209,10 @@ Artifacts must reference known validation ids there, those ids must stay listed 
 validations rather than broader policy markers that the manifest layer cannot execute
 directly.
 
+Bootstrap release artifacts also cannot claim unsupported automatic migration steps.
+If an action is marked `automatic`, `release validate-artifact` now rejects it unless
+the bootstrap runtime already has a concrete handler for that action id.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

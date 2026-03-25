@@ -767,6 +767,27 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("manual-review"))
   }
 
+  test("release validate-artifact rejects automatic actions without bootstrap handlers") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-toolchain-version\"",
+          "\"action_id\": \"action::workspace::unknown-automatic\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-automatic-action"))
+    assert(error.contains("action::workspace::unknown-automatic"))
+  }
+
   test("release validate-index reports loaded release pairs") {
     val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
     val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))
