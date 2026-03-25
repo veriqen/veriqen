@@ -810,4 +810,11 @@ This repository inherits the general persona and memory guidance from
 - そこを塞いで、runtime surface id は bootstrap が想定する entity binding と
   一致していなければ `validate-artifact` が拒否するようにした。
 
+### 2026-03-26: runtime surface metadata is now fixed too
+
+- さらにその先で、known な bootstrap action id が期待する `layer` と、
+  review site が期待する candidate set まで contract として固定した。
+- つまり runtime surface は id だけでなく、「どの層で動くか」「どの選択肢を出すか」
+  まで bootstrap runtime と一致していなければならない。
+
 </INSTRUCTIONS>
