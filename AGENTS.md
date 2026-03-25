@@ -795,4 +795,12 @@ This repository inherits the general persona and memory guidance from
 - これで compatibility label がただの説明文ではなく、release artifact の
   実際の migration surface と結びついた contract になった。
 
+### 2026-03-25: review-tracked surfaces must be executable too
+
+- その延長で、blocked / proposed action や review site の id も
+  bootstrap runtime が本当に進捗追跡できるものだけに制限した。
+- ここを許すと artifact は正しそうに見えても、実際には `pending-manual` や
+  `pending-review` のまま永遠に解決不能な surface を作れてしまうので、
+  loader で先に拒否する方が maintenance substrate として正しい。
+
 </INSTRUCTIONS>
