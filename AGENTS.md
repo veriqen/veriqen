@@ -786,4 +786,13 @@ This repository inherits the general persona and memory guidance from
   `migration_available = true`、`blocked` は `false` でなければ
   `validate-artifact` が拒否するようにした。
 
+### 2026-03-25: compatibility labels now require matching migration surfaces
+
+- さらに一段締めて、`auto-migratable` なら少なくとも 1 つは automatic action、
+  `review-migratable` なら proposed action か review site、
+  `blocked` なら automatic / proposed action を持てない、という対応も
+  loader で強制するようにした。
+- これで compatibility label がただの説明文ではなく、release artifact の
+  実際の migration surface と結びついた contract になった。
+
 </INSTRUCTIONS>
