@@ -720,4 +720,13 @@ This repository inherits the general persona and memory guidance from
 - maintainer metadata と README もその ratchet に合わせて更新し、`sbt test` 93 件グリーン
   まで確認してから `Harden module term namespace diagnostics` としてコミットした。
 
+### 2026-03-25: open-domain match guardrail
+
+- `match` の static checking をもう一段締めて、`Int` みたいに bootstrap exhaustiveness が
+  閉じ切れない open-domain 型では top-level catch-all を必須にした。
+- 同じ pass で重複した `Int` literal case も `type.unreachable-match-case` として静的拒否し、
+  runtime の `non-exhaustive-match` に落ちる穴を少し減らした。
+- この流れで wildcard 記号も少し見直したけど、`*` は乗算や import wildcard の連想が強いので、
+  Veriqen の pattern catch-all は当面 `_` を維持する方向にした。
+
 </INSTRUCTIONS>
