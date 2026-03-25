@@ -419,10 +419,24 @@ object ReleaseArtifactLoader:
   ): Either[VeriqenError, Unit] =
     for
       _ <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted).map(_ => ())
+      _ <- validateTypecheckValidationContract(transition)
       _ <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests).map(_ => ())
       _ <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks).map(_ => ())
       _ <- ReleaseAcceptanceChecks.validateBehaviorRegressionIds(transition.validation.behaviorRegressions).map(_ => ())
     yield ()
+
+  private def validateTypecheckValidationContract(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    val typecheckDeclared = transition.validation.requiredValidationIds.contains("typecheck")
+    if transition.validation.requiresTypecheck == typecheckDeclared then Right(())
+    else
+      Left(
+        migrationError(
+          "migration.release-artifact-typecheck-validation-mismatch",
+          s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} must keep validation.requires_typecheck aligned with whether 'typecheck' appears in validation.required_validations"
+        )
+      )
 
   private def migrationError(code: String, message: String): VeriqenError =
     VeriqenError(code, ErrorCategory.Migration, message, None)

@@ -198,7 +198,10 @@ The artifact loader also hardens the internal contract surface of each transitio
 `release validate-artifact` now rejects semantic changes that declare unknown
 `validation_requirements`, actions whose `rule_id` is not listed by the referenced
 semantic change, and actions whose `validation_tags` exceed that change's declared
-validation requirements.
+validation requirements. It also rejects drift between
+`validation.requires_typecheck` and whether `typecheck` appears in
+`validation.required_validations`, so migration plans and release-gate cannot disagree
+about whether workspace typechecking is mandatory.
 
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose

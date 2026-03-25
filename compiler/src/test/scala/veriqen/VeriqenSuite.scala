@@ -517,6 +517,42 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("not-a-validation"))
   }
 
+  test("release validate-artifact rejects requires_typecheck when typecheck is not active") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replaceFirst("\"typecheck\",\\s+\"workspace-migration-policy\"", "\"workspace-migration-policy\"")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-typecheck-validation-mismatch"))
+    assert(error.contains("requires_typecheck"))
+  }
+
+  test("release validate-artifact rejects typecheck validation when requires_typecheck is false") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replaceFirst("\"requires_typecheck\": true", "\"requires_typecheck\": false")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-typecheck-validation-mismatch"))
+    assert(error.contains("typecheck"))
+  }
+
   test("release validate-artifact rejects unknown required test ids") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
