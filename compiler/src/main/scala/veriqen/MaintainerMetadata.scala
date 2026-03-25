@@ -313,10 +313,18 @@ object MaintainerMetadata:
         outputs = List("typed-core"),
         guarantees = List(
           "typed expressions are normalized after type inference",
-          "constructor and branch usage is checked against known ADT signatures"
+          "constructor and branch usage is checked against known ADT signatures",
+          "basic match exhaustiveness and unreachable-case checks reject obviously dead branches",
+          "local binder conflicts are rejected so name resolution stays explicit across parameters, blocks, and patterns"
         ),
         invariants = List("type.top-level-contracts-explicit"),
-        requiredRegressions = List("checker/polymorphic-def", "checker/match-branch-types")
+        requiredRegressions = List(
+          "checker/polymorphic-def",
+          "checker/match-branch-types",
+          "checker/match-exhaustiveness",
+          "checker/match-reachability",
+          "checker/local-binder-conflicts"
+        )
       ),
       PassContractRecord(
         id = "checker.effect-check",

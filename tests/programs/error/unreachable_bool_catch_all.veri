@@ -1,0 +1,6 @@
+fn main(flag: Bool): Int {
+  flag match {
+    case _ => 0
+    case true => 1
+  }
+}

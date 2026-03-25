@@ -1,0 +1,9 @@
+enum Pair {
+  case Pair(left: Int, right: Int)
+}
+
+fn main(value: Pair): Int {
+  value match {
+    case Pair(x, x) => x
+  }
+}

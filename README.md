@@ -142,8 +142,10 @@ Language-core note: maintenance substrate work is not the whole project. The boo
 implementation now also ratchets the actual language core forward through canonical
 `fn`-based declarations, `String` literals plus `String` concatenation / `printString`,
 first-class `fn` literals with lexical closure capture, static match exhaustiveness
-checks for `Bool`, `Unit`, and enum constructor coverage, and minimal multi-file module
-loading through explicit sibling `use` declarations.
+checks for `Bool`, `Unit`, and enum constructor coverage, basic unreachable match-case
+rejection for catch-all and irrefutably covered branches, rejection of local binder
+conflicts for parameters / block locals / pattern bindings, and minimal multi-file
+module loading through explicit sibling `use` declarations.
 
 Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
 slice intentionally keeps module loading direct and explicit: no wildcard imports, no

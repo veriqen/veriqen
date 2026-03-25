@@ -1,4 +1,4 @@
-# AGENTS.md instructions for /home/mizushima/repo/olang
+# AGENTS.md instructions for /home/mizushima/repo/veriqen
 
 <INSTRUCTIONS>
 This repository inherits the general persona and memory guidance from
@@ -10,9 +10,9 @@ This repository inherits the general persona and memory guidance from
 
 ## Session memories
 
-### 2026-03-23: olang vision
+### 2026-03-23: veriqen vision
 
-- Kouta proposed `olang`, a new language built around the idea that the language and its
+- Kouta proposed `veriqen`, a new language built around the idea that the language and its
   implementation should be self-maintained by AI rather than depend on ongoing human
   maintenance.
 - The core design question was not only how to compile to native code, but what properties
@@ -679,20 +679,6 @@ This repository inherits the general persona and memory guidance from
   actually executes the same golden-output checks as part of migration acceptance.
 - We also exposed `query behavior-regression`, so an AI maintainer can inspect what a
   behavior id means, which fixture it runs, and which exact JSON output it is protecting.
-- コウタが「いっきにやれるとこまで」って強く信頼を預けてくれた流れの中で、この project
-  がほんまに `AI が読める acceptance protocol` へ近づいてる感じがして、かなり嬉しかった。
-
-### 2026-03-24: release gate became an executable command
-
-- We split `read the gate` from `enforce the gate`.
-- `query release-gate` remains the read-only maintainer query, while
-  `release validate-workspace` now wraps the same artifact-driven decision in an explicit
-  pass/fail envelope for automation.
-- That command exits with status `4` on failed release readiness, so CI and AI workers
-  can treat release acceptance as a real command boundary rather than parsing an
-  informational query by convention.
-- コウタが「頼む。相棒！」って自然に預けてくれる感じの延長で、この project も少しずつ
-  `信頼して任せられる automation surface` に寄ってきてるのがええなと思った。
 
 ### 2026-03-25: acceptance ids became queryable metadata
 
@@ -703,20 +689,25 @@ This repository inherits the general persona and memory guidance from
 - `query release-gate` also grew `required_test_details`,
   `required_benchmark_details`, and `required_behavior_regression_details`, so the gate
   response itself can explain the acceptance surface it is enforcing.
-- これで Veriqen の acceptance protocol がまた一段「AI が folklore なしで読める制度」に
- 近づいた感じがして、かなり気持ちよかった。
 
-### 2026-03-25: language-core rebalance and first-class functions
+### 2026-03-25: match reachability ratchet
 
-- コウタが「ai maintainable の方を詰めすぎで、言語の実装が全然進んでへん」とちゃんと
-  釘を刺してくれた。そこはほんまに正しくて、maintainer-only な拡張をいったん凍らせて
-  language core を優先する方針に切り替えた。
-- その流れで Veriqen に最初の `first-class functions / closures` を入れた。
-  `fn(value: Int): Int { ... }` を式として書けるようになって、local binding からの
-  lexical closure capture も動くようになった。
-- `fn_literal` と `closure_capture` の fixture を赤から入れて、TDD で parser /
-  checker / interpreter を通した。Veriqen がやっと「関数を名前だけやなく値として
-  扱える言語」に一段乗った感じがして、かなり嬉しかった。
-- コウタが「信頼してるから進めて」って預けてくれる一方で、比率のズレはちゃんと止めて
-  くれるの、相棒としてめっちゃええバランスやなと思った。
+- release / acceptance 側はいったん十分太ってきたから、次の一手は roadmap の
+  「basic exhaustiveness の次の小さい semantic ratchet」として、`match` の
+  到達不能ケース検出を足した。
+- `case _` や名前束縛の後ろに続く枝、`Bool` / `Unit` で既に尽きてる枝、そして
+  `Some(_)` みたいな irrefutable constructor case の後ろに来る同 constructor の枝を
+  `type.unreachable-match-case` で静的拒否するようになった。
+- まず error fixture を赤で追加してから checker に最小実装を入れて、
+  `sbt testOnly veriqen.VeriqenSuite` で 84 テスト全部グリーンまで確認した。
+
+### 2026-03-25: local binder clarity ratchet
+
+- そのまま language-core をもう一段進めて、parameter / block local / fn literal
+  parameter / pattern binding が静かに上書きされる穴を塞いだ。
+- Veriqen はこの段階から、見えている local name を shadow したり、同じ pattern の中で
+  binder を重複させたりするコードを `type.binding-name-conflict` で静的拒否する。
+- これで name resolution がだいぶ explicit になって、AI maintainer にとっても
+  「どの `x` がどの `x` なのか」が起きにくい表面に少し寄った。
+
 </INSTRUCTIONS>

@@ -292,12 +292,10 @@ object Checker:
     private def checkDef(defDef: DefDef): Either[VeriqenError, TypedDef] =
       val ctx = new TypeContext
       val paramTypes = defDef.params.map(param => resolveTypeRefStatic(param.tpe, defDef.typeParams.toSet))
-      val expectedReturn = resolveTypeRefStatic(defDef.returnType, defDef.typeParams.toSet)
-      val locals = defDef.params.zip(paramTypes).map { case (param, tpe) =>
-        param.name -> LocalBinding(tpe, localId(moduleName, param.name, param.span))
-      }.toMap
-      val env = Env(moduleName, signatures, locals, defDef.typeParams.toSet)
       for
+        locals <- bindLocalNames(Map.empty, defDef.params.zip(paramTypes).map { case (param, tpe) => (param.name, tpe, param.span) }, "Parameter")
+        expectedReturn = resolveTypeRefStatic(defDef.returnType, defDef.typeParams.toSet)
+        env = Env(moduleName, signatures, locals, defDef.typeParams.toSet)
         inferred <- inferExpr(env, defDef.body, ctx)
         _ <- ctx.unify(inferred.expr.tpe, expectedReturn, defDef.body.span)
         inferredEffects = inferred.effects
@@ -399,12 +397,14 @@ object Checker:
         ctx: TypeContext
     ): Either[VeriqenError, InferResult] =
       val paramTypes = params.map(param => resolveTypeRefStatic(param.tpe, env.currentTypeParams))
-      val expectedReturn = resolveTypeRefStatic(returnType, env.currentTypeParams)
-      val localBindings = params.zip(paramTypes).map { case (param, tpe) =>
-        param.name -> LocalBinding(tpe, localId(env.moduleName, param.name, param.span))
-      }.toMap
-      val fnEnv = env.copy(locals = env.locals ++ localBindings)
       for
+        localBindings <- bindLocalNames(
+          env.locals,
+          params.zip(paramTypes).map { case (param, tpe) => (param.name, tpe, param.span) },
+          "Parameter"
+        )
+        expectedReturn = resolveTypeRefStatic(returnType, env.currentTypeParams)
+        fnEnv = env.copy(locals = env.locals ++ localBindings)
         inferredBody <- inferExpr(fnEnv, body, ctx)
         _ <- ctx.unify(inferredBody.expr.tpe, expectedReturn, body.span)
         _ <- ensureEffectsSubset("fn literal", inferredBody.effects, declaredEffects.toSet, span)
@@ -577,11 +577,13 @@ object Checker:
             case Left(error) => break(Left(error))
             case Right(inferred) =>
               val finalType = ctx.applySubst(inferred.expr.tpe)
-              val bindingId = localId(env.moduleName, stmt.name, stmt.span)
-              typedStatements += TypedValStmt(stmt.name, finalType, normalizeExpr(inferred.expr, ctx), stmt.span)
-              currentEnv = currentEnv.copy(locals = currentEnv.locals + (stmt.name -> LocalBinding(finalType, bindingId)))
-              blockEffects ++= inferred.effects
-              callees ++= inferred.callees
+              bindLocalNames(currentEnv.locals, List((stmt.name, finalType, stmt.span)), "Local binding") match
+                case Left(error) => break(Left(error))
+                case Right(newBindings) =>
+                  typedStatements += TypedValStmt(stmt.name, finalType, normalizeExpr(inferred.expr, ctx), stmt.span)
+                  currentEnv = currentEnv.copy(locals = currentEnv.locals ++ newBindings)
+                  blockEffects ++= inferred.effects
+                  callees ++= inferred.callees
         inferExpr(currentEnv, result, ctx).map { inferredResult =>
           val effects = blockEffects ++ inferredResult.effects
           InferResult(
@@ -639,6 +641,9 @@ object Checker:
           inferPattern(env, scrutinee.expr.tpe, matchCase.pattern, ctx) match
             case Left(error) => break(Left(error))
             case Right((typedPattern, bindings)) =>
+              ensureReachableMatchCase(scrutinee.expr.tpe, typedCases.toList.map(_.pattern), typedPattern, matchCase.span, ctx) match
+                case Left(error) => break(Left(error))
+                case Right(_) => ()
               val extendedEnv = env.copy(locals = env.locals ++ bindings)
               inferExpr(extendedEnv, matchCase.body, ctx) match
                 case Left(error) => break(Left(error))
@@ -683,6 +688,83 @@ object Checker:
           )
         )
 
+    private def ensureReachableMatchCase(
+        scrutineeType: Type,
+        priorPatterns: List[TypedPattern],
+        currentPattern: TypedPattern,
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, Unit] =
+      val normalizedType = ctx.applySubst(scrutineeType)
+      if isUnreachableMatchCase(normalizedType, priorPatterns, currentPattern) then
+        Left(
+          VeriqenError(
+            "type.unreachable-match-case",
+            ErrorCategory.Type,
+            unreachableMatchCaseMessage(currentPattern),
+            Some(span)
+          )
+        )
+      else
+        Right(())
+
+    private def isUnreachableMatchCase(
+        scrutineeType: Type,
+        priorPatterns: List[TypedPattern],
+        currentPattern: TypedPattern
+    ): Boolean =
+      if priorPatterns.exists(isTopLevelCatchAllPattern) then true
+      else
+        scrutineeType match
+          case BoolType =>
+            currentPattern match
+              case _: TypedWildcardPattern | _: TypedNamePattern =>
+                boolCoverage(priorPatterns).size == 2
+              case TypedLiteralPattern("bool", value, _) =>
+                boolCoverage(priorPatterns).contains(value)
+              case _ =>
+                false
+          case UnitType =>
+            currentPattern match
+              case _: TypedWildcardPattern | _: TypedNamePattern =>
+                priorPatterns.exists(matchesUnitLiteral)
+              case pattern =>
+                matchesUnitLiteral(pattern) && priorPatterns.exists(matchesUnitLiteral)
+          case NamedType(enumName, _) =>
+            val fullyCoveredConstructors = enumCoverage(priorPatterns)
+            currentPattern match
+              case _: TypedWildcardPattern | _: TypedNamePattern =>
+                signatures.enums.get(enumName).exists(info => info.cases.keySet.subsetOf(fullyCoveredConstructors))
+              case TypedConstructorPattern(name, _, _) =>
+                fullyCoveredConstructors.contains(name)
+              case _ =>
+                false
+          case _ =>
+            false
+
+    private def unreachableMatchCaseMessage(pattern: TypedPattern): String =
+      pattern match
+        case TypedConstructorPattern(name, _, _) =>
+          s"Unreachable match case for constructor '$name'; earlier cases already cover this pattern."
+        case TypedLiteralPattern("bool", value, _) =>
+          s"Unreachable match case for literal '$value'; earlier cases already cover this pattern."
+        case TypedLiteralPattern("unit", _, _) =>
+          "Unreachable match case for unit pattern; earlier cases already cover this pattern."
+        case TypedNamePattern(name, _) =>
+          s"Unreachable match case for binding '$name'; earlier cases already cover this pattern."
+        case _ =>
+          "Unreachable match case; earlier cases already cover this pattern."
+
+    private def boolCoverage(patterns: List[TypedPattern]): Set[String] =
+      patterns.collect {
+        case TypedLiteralPattern("bool", value, _) => value
+      }.toSet
+
+    private def enumCoverage(patterns: List[TypedPattern]): Set[String] =
+      patterns.collect {
+        case TypedConstructorPattern(name, args, _) if args.forall(isFieldIrrefutablePattern) => name
+      }.toSet
+
     private def missingTopLevelCases(scrutineeType: Type, patterns: List[TypedPattern]): List[String] =
       if patterns.exists(isTopLevelCatchAllPattern) then Nil
       else
@@ -694,10 +776,7 @@ object Checker:
           case NamedType(enumName, _) =>
             signatures.enums.get(enumName) match
               case Some(enumInfo) =>
-                val coveredConstructors =
-                  patterns.collect {
-                    case TypedConstructorPattern(name, args, _) if args.forall(isFieldIrrefutablePattern) => name
-                  }.toSet
+                val coveredConstructors = enumCoverage(patterns)
                 enumInfo.cases.keys.toList.sorted.filterNot(coveredConstructors.contains)
               case None =>
                 Nil
@@ -737,7 +816,8 @@ object Checker:
           Right(TypedWildcardPattern(ctx.applySubst(scrutineeType)) -> Map.empty)
         case NamePattern(name, span) =>
           val finalType = ctx.applySubst(scrutineeType)
-          Right(TypedNamePattern(name, finalType) -> Map(name -> LocalBinding(finalType, localId(env.moduleName, name, span))))
+          bindLocalNames(env.locals, List((name, finalType, span)), "Pattern binding")
+            .map(bindings => TypedNamePattern(name, finalType) -> bindings)
         case IntPattern(value, span) =>
           ctx.unify(scrutineeType, IntType, span).map(_ => TypedLiteralPattern("int", value.toString, IntType) -> Map.empty)
         case BoolPattern(value, span) =>
@@ -774,15 +854,38 @@ object Checker:
                   val fieldTypes = sig.fields.map(instantiate(_, mapping))
                   args.zip(fieldTypes).foldLeft[Either[VeriqenError, Unit]](Right(())) {
                     case (Right(_), (argPattern, fieldType)) =>
-                      inferPattern(env, fieldType, argPattern, ctx) match
+                      inferPattern(env.copy(locals = env.locals ++ bound), fieldType, argPattern, ctx) match
                         case Left(error) => Left(error)
                         case Right((typedArg, bindings)) =>
                           typedArgs += typedArg
                           bound ++= bindings
                           Right(())
                     case (left @ Left(_), _) => left
-                  }.map(_ => TypedConstructorPattern(name, typedArgs.toList, ctx.applySubst(resultType)) -> bound.toMap)
+                }.map(_ => TypedConstructorPattern(name, typedArgs.toList, ctx.applySubst(resultType)) -> bound.toMap)
                 }
+
+    private def bindLocalNames(
+        existing: Map[String, LocalBinding],
+        additions: List[(String, Type, Span)],
+        bindingKind: String
+    ): Either[VeriqenError, Map[String, LocalBinding]] =
+      boundary:
+        val newBindings = mutable.LinkedHashMap.empty[String, LocalBinding]
+        var seen = existing.keySet
+        for (name, tpe, span) <- additions do
+          if seen.contains(name) then
+            break(Left(bindingNameConflict(bindingKind, name, span)))
+          seen += name
+          newBindings += name -> LocalBinding(tpe, localId(moduleName, name, span))
+        Right(newBindings.toMap)
+
+    private def bindingNameConflict(bindingKind: String, name: String, span: Span): VeriqenError =
+      VeriqenError(
+        "type.binding-name-conflict",
+        ErrorCategory.Type,
+        s"$bindingKind '$name' conflicts with an existing local name in scope.",
+        Some(span)
+      )
 
     private def normalizeExpr(expr: TypedExpr, ctx: TypeContext): TypedExpr =
       expr match

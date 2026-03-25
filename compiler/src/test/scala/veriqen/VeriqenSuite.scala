@@ -214,6 +214,60 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("None"))
   }
 
+  test("match case after top-level catch-all is rejected statically") {
+    val result = Main.dispatch(List("check", err("unreachable_bool_catch_all").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unreachable-match-case"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("already cover this pattern"))
+  }
+
+  test("constructor case already covered by earlier irrefutable case is rejected statically") {
+    val result = Main.dispatch(List("check", err("unreachable_option_case").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unreachable-match-case"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Some"))
+  }
+
+  test("duplicate top-level parameter names are rejected statically") {
+    val result = Main.dispatch(List("check", err("duplicate_params").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.binding-name-conflict"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Parameter"))
+  }
+
+  test("block local bindings cannot shadow existing local names") {
+    val result = Main.dispatch(List("check", err("shadow_local").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.binding-name-conflict"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Local binding"))
+  }
+
+  test("fn literal parameters cannot shadow captured locals") {
+    val result = Main.dispatch(List("check", err("shadow_fn_literal_param").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.binding-name-conflict"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Parameter"))
+  }
+
+  test("duplicate pattern bindings are rejected statically") {
+    val result = Main.dispatch(List("check", err("duplicate_pattern_binding").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.binding-name-conflict"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Pattern binding"))
+  }
+
   test("compat diff returns seeded semantic delta for bootstrap release metadata") {
     val result = Main.dispatch(List("compat", "diff", "--from", previousVersion, "--to", currentVersion, "--format", "json"))
     assert(result.isRight)

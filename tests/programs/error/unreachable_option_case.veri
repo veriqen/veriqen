@@ -1,0 +1,12 @@
+enum Option[T] {
+  case None
+  case Some(value: T)
+}
+
+fn main(value: Option[Int]): Int {
+  value match {
+    case Some(_) => 1
+    case Some(inner) => inner
+    case None => 0
+  }
+}
