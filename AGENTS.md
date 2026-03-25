@@ -737,4 +737,12 @@ This repository inherits the general persona and memory guidance from
 - これで AI maintainer は pair 単位の query に入る前に、どの release artifact references が
   今の registry に載っているかをそのまま機械可読で確認できる。
 
+### 2026-03-25: release artifact cross-reference hardening
+
+- release artifact をもう一段 constitution っぽく締めて、duplicate な semantic change /
+  action / review-site id と、change に存在しない entity を指す action / review site を
+  load 時点で拒否するようにした。
+- これで `validate-artifact` や registry load は「JSON として読める」だけでなく、
+  maintainer query や migration loop に曖昧な metadata を流し込みにくくなった。
+
 </INSTRUCTIONS>
