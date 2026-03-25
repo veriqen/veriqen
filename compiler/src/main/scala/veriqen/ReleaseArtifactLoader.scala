@@ -117,8 +117,7 @@ object ReleaseArtifactLoader:
       actions <- actionsField(root)
       reviewSites <- reviewSitesField(root)
       validation <- validationField(root)
-    yield
-      ReleaseRegistry.ReleaseTransition(
+      transition = ReleaseRegistry.ReleaseTransition(
         fromVersion = fromVersion,
         toVersion = toVersion,
         performanceBaseline = performanceBaseline,
@@ -128,6 +127,41 @@ object ReleaseArtifactLoader:
         reviewSites = reviewSites,
         validation = validation
       )
+      validated <- validateTransition(transition)
+    yield validated
+
+  private def validateTransition(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
+    for
+      _ <- ensureDistinctIds(
+        transition.changes.map(_.entityId),
+        "migration.release-artifact-duplicate-change-entity",
+        duplicate => s"Duplicate semantic change entity '$duplicate' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+      )
+      _ <- ensureDistinctIds(
+        transition.actions.map(_.actionId),
+        "migration.release-artifact-duplicate-action-id",
+        duplicate => s"Duplicate action id '$duplicate' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+      )
+      _ <- ensureDistinctIds(
+        transition.reviewSites.map(_.siteId),
+        "migration.release-artifact-duplicate-review-site-id",
+        duplicate => s"Duplicate review site id '$duplicate' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+      )
+      _ <- ensureReferencedEntitiesExist(
+        transition.actions.map(_.entityId),
+        transition.changes.map(_.entityId).toSet,
+        "migration.release-artifact-unknown-action-entity",
+        missing => s"Action refers to unknown semantic change entity '$missing' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+      )
+      _ <- ensureReferencedEntitiesExist(
+        transition.reviewSites.map(_.entityId),
+        transition.changes.map(_.entityId).toSet,
+        "migration.release-artifact-unknown-review-site-entity",
+        missing => s"Review site refers to unknown semantic change entity '$missing' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+      )
+    yield transition
 
   private def changesField(root: Map[String, Json]): Either[VeriqenError, List[ReleaseRegistry.SemanticChange]] =
     arrayField(root, "changes").flatMap { values =>
@@ -313,6 +347,25 @@ object ReleaseArtifactLoader:
     json match
       case Json.JObj(fields) => Right(fields.toMap)
       case _ => Left(migrationError("migration.release-artifact-type-mismatch", s"Expected object for $context"))
+
+  private def ensureDistinctIds(
+      ids: List[String],
+      code: String,
+      message: String => String
+  ): Either[VeriqenError, Unit] =
+    ids.groupBy(identity).collectFirst { case (id, grouped) if grouped.lengthCompare(1) > 0 => id } match
+      case Some(duplicate) => Left(migrationError(code, message(duplicate)))
+      case None => Right(())
+
+  private def ensureReferencedEntitiesExist(
+      references: List[String],
+      definedEntities: Set[String],
+      code: String,
+      message: String => String
+  ): Either[VeriqenError, Unit] =
+    references.find(reference => !definedEntities.contains(reference)) match
+      case Some(missing) => Left(migrationError(code, message(missing)))
+      case None => Right(())
 
   private def migrationError(code: String, message: String): VeriqenError =
     VeriqenError(code, ErrorCategory.Migration, message, None)

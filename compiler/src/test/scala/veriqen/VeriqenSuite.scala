@@ -549,6 +549,64 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("not-a-behavior-regression"))
   }
 
+  test("release validate-artifact rejects duplicate semantic change entity ids") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files.readString(artifact).replaceFirst("\"entity_id\": \"workspace::migration-policy\"", "\"entity_id\": \"workspace::toolchain-version-pin\"")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-duplicate-change-entity"))
+    assert(error.contains("workspace::toolchain-version-pin"))
+  }
+
+  test("release validate-artifact rejects actions that refer to unknown change entities") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\"",
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::unknown-policy\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-action-entity"))
+    assert(error.contains("workspace::unknown-policy"))
+  }
+
+  test("release validate-artifact rejects review sites that refer to unknown change entities") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::migration-policy\"",
+          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::review-only-unknown\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-review-site-entity"))
+    assert(error.contains("workspace::review-only-unknown"))
+  }
+
   test("release validate-index reports loaded release pairs") {
     val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
     val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))

@@ -166,6 +166,9 @@ artifacts / release indexes as machine-readable maintenance inputs.
 `query release-index` exposes the canonical registry resource plus the currently loaded
 release-pair artifact references, so an AI maintainer can see what the registry contains
 before choosing a pair-specific path.
+Release artifact validation now also rejects duplicate semantic-change / action /
+review-site ids plus dangling action or review-site entity references, so broken
+registry metadata fails early instead of leaking ambiguous state into maintainer queries.
 
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,
