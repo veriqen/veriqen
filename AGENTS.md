@@ -770,4 +770,11 @@ This repository inherits the general persona and memory guidance from
   top-level `required_validations` にも載っていて、しかも concrete な
   `workspace-check` validation だけを指せるようにした。
 
+### 2026-03-25: automatic actions must be executable in bootstrap
+
+- release artifact に `automatic` action を書けても、実装側に handler がなければ
+  release gate や migration apply が runtime で `unknown-automatic-action` に落ちる。
+- それは artifact contract として遅すぎるので、loader 側で
+  bootstrap runtime が本当に実行できる automatic action id だけを許すようにした。
+
 </INSTRUCTIONS>
