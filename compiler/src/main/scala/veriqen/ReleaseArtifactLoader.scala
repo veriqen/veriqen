@@ -133,6 +133,7 @@ object ReleaseArtifactLoader:
   private def validateTransition(
       transition: ReleaseRegistry.ReleaseTransition
   ): Either[VeriqenError, ReleaseRegistry.ReleaseTransition] =
+    val changeByEntity = transition.changes.map(change => change.entityId -> change).toMap
     for
       _ <- ensureDistinctIds(
         transition.changes.map(_.entityId),
@@ -161,6 +162,9 @@ object ReleaseArtifactLoader:
         "migration.release-artifact-unknown-review-site-entity",
         missing => s"Review site refers to unknown semantic change entity '$missing' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
       )
+      _ <- validateChangeRequirements(transition)
+      _ <- validateActionContracts(transition, changeByEntity)
+      _ <- validateTopLevelValidationSurface(transition)
     yield transition
 
   private def changesField(root: Map[String, Json]): Either[VeriqenError, List[ReleaseRegistry.SemanticChange]] =
@@ -366,6 +370,59 @@ object ReleaseArtifactLoader:
     references.find(reference => !definedEntities.contains(reference)) match
       case Some(missing) => Left(migrationError(code, message(missing)))
       case None => Right(())
+
+  private def validateChangeRequirements(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.changes.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+      case (Right(_), change) =>
+        MaintainerMetadata.validateValidationIds(change.validationRequirements.distinct.sorted).map(_ => ())
+      case (left @ Left(_), _) =>
+        left
+    }
+
+  private def validateActionContracts(
+      transition: ReleaseRegistry.ReleaseTransition,
+      changeByEntity: Map[String, ReleaseRegistry.SemanticChange]
+  ): Either[VeriqenError, Unit] =
+    transition.actions.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+      case (Right(_), action) =>
+        val change = changeByEntity(action.entityId)
+        for
+          _ <-
+            if change.ruleIds.contains(action.ruleId) then Right(())
+            else
+              Left(
+                migrationError(
+                  "migration.release-artifact-action-rule-mismatch",
+                  s"Action '${action.actionId}' uses rule '${action.ruleId}' that is not declared for entity '${action.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+                )
+              )
+          _ <-
+            action.validationTags.find(tag => !change.validationRequirements.contains(tag)) match
+              case Some(tag) =>
+                Left(
+                  migrationError(
+                    "migration.release-artifact-action-validation-mismatch",
+                    s"Action '${action.actionId}' uses validation tag '$tag' that is not declared by semantic change entity '${action.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
+                  )
+                )
+              case None =>
+                Right(())
+        yield ()
+      case (left @ Left(_), _) =>
+        left
+    }
+
+  private def validateTopLevelValidationSurface(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    for
+      _ <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted).map(_ => ())
+      _ <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests).map(_ => ())
+      _ <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks).map(_ => ())
+      _ <- ReleaseAcceptanceChecks.validateBehaviorRegressionIds(transition.validation.behaviorRegressions).map(_ => ())
+    yield ()
 
   private def migrationError(code: String, message: String): VeriqenError =
     VeriqenError(code, ErrorCategory.Migration, message, None)

@@ -194,6 +194,12 @@ means the release pair itself states which validation ids belong to its acceptan
 surface, and `release validate-artifact` / `release validate-index` reject unknown
 validation references.
 
+The artifact loader also hardens the internal contract surface of each transition.
+`release validate-artifact` now rejects semantic changes that declare unknown
+`validation_requirements`, actions whose `rule_id` is not listed by the referenced
+semantic change, and actions whose `validation_tags` exceed that change's declared
+validation requirements.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

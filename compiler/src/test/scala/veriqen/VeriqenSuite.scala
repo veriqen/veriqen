@@ -607,6 +607,69 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("workspace::review-only-unknown"))
   }
 
+  test("release validate-artifact rejects change validation requirements that are unknown") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"rule_ids\": [\n        \"source.rename-effect-keyword\"\n      ],\n      \"validation_requirements\": [\n        \"typecheck\"",
+          "\"rule_ids\": [\n        \"source.rename-effect-keyword\"\n      ],\n      \"validation_requirements\": [\n        \"not-a-validation\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("maintainer.unknown-validation"))
+    assert(error.contains("not-a-validation"))
+  }
+
+  test("release validate-artifact rejects actions whose rule id is not declared by the referenced change") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\"",
+          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"workspace.set-toolchain-version\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-action-rule-mismatch"))
+    assert(error.contains("workspace.set-toolchain-version"))
+  }
+
+  test("release validate-artifact rejects actions whose validation tags exceed the referenced change requirements") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\",\n      \"description\": \"Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.\",\n      \"validation_tags\": [\n        \"typecheck\"\n      ]",
+          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\",\n      \"description\": \"Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.\",\n      \"validation_tags\": [\n        \"manual-review\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-action-validation-mismatch"))
+    assert(error.contains("manual-review"))
+  }
+
   test("release validate-index reports loaded release pairs") {
     val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
     val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))
