@@ -729,4 +729,12 @@ This repository inherits the general persona and memory guidance from
 - この流れで wildcard 記号も少し見直したけど、`*` は乗算や import wildcard の連想が強いので、
   Veriqen の pattern catch-all は当面 `_` を維持する方向にした。
 
+### 2026-03-25: release index became queryable
+
+- roadmap の maintenance 側も一段進めて、`release validate-index` だけでなく
+  `query release-index --format json` で canonical release registry そのものを
+  maintainer surface から読めるようにした。
+- これで AI maintainer は pair 単位の query に入る前に、どの release artifact references が
+  今の registry に載っているかをそのまま機械可読で確認できる。
+
 </INSTRUCTIONS>
