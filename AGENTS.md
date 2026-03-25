@@ -803,4 +803,11 @@ This repository inherits the general persona and memory guidance from
   `pending-review` のまま永遠に解決不能な surface を作れてしまうので、
   loader で先に拒否する方が maintenance substrate として正しい。
 
+### 2026-03-26: runtime surface ids are now bound to specific entities
+
+- known な bootstrap action / review-site id でも、別 entity に付け替えられると
+  progress tracking が見ている対象と resolution hint が指す対象がずれてしまう。
+- そこを塞いで、runtime surface id は bootstrap が想定する entity binding と
+  一致していなければ `validate-artifact` が拒否するようにした。
+
 </INSTRUCTIONS>
