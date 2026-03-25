@@ -753,4 +753,12 @@ This repository inherits the general persona and memory guidance from
 - これで artifact validation は cross-reference の存在確認だけでなく、
   change / action / validation の契約 drift も load 時点で落とせるようになった。
 
+### 2026-03-25: typecheck activation drift is now rejected
+
+- release artifact の validation surface で、`requires_typecheck` と
+  top-level `required_validations` の `typecheck` が食い違うケースを
+  `validate-artifact` が拒否するようにした。
+- ここを放置すると migration plan 側では typecheck 必須なのに release gate 側では
+  非必須、みたいな split brain が起きうるので、bootstrap のうちに閉じておく方がいいと判断した。
+
 </INSTRUCTIONS>
