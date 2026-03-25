@@ -67,6 +67,12 @@ object Checker:
         val enumMap = mutable.LinkedHashMap.empty[String, EnumInfo]
         val defMap = mutable.LinkedHashMap.empty[String, DefSig]
         val valMap = mutable.LinkedHashMap.empty[String, ValSig]
+        val termNames = mutable.LinkedHashSet.empty[String]
+
+        def reserveTermName(kind: String, name: String, span: Span): Unit =
+          if termNames.contains(name) then
+            break(Left(duplicate(kind, name, span)))
+          termNames += name
 
         for enumDef <- module.enums do
           if enumMap.contains(enumDef.name) then
@@ -74,8 +80,7 @@ object Checker:
           val ctorMap = mutable.LinkedHashMap.empty[String, CtorSig]
           entityBuffer += Entity("enum", enumDef.name, enumId(moduleName, enumDef.name), moduleName, enumDef.name, Set.empty)
           for enumCase <- enumDef.cases do
-            if ctorMap.contains(enumCase.name) then
-              break(Left(duplicate("constructor", enumCase.name, enumCase.span)))
+            reserveTermName("constructor", enumCase.name, enumCase.span)
             val fields = enumCase.fields.map(field => resolveTypeRefStatic(field.tpe, enumDef.typeParams.toSet))
             val ctor = CtorSig(ctorId(moduleName, enumDef.name, enumCase.name), enumDef.name, enumDef.typeParams, fields)
             ctorMap += enumCase.name -> ctor
@@ -90,13 +95,11 @@ object Checker:
           enumMap += enumDef.name -> EnumInfo(enumDef.name, enumDef.typeParams, ctorMap.toMap)
 
         for topVal <- module.vals do
-          if valMap.contains(topVal.name) || defMap.contains(topVal.name) then
-            break(Left(duplicate("top-level name", topVal.name, topVal.span)))
+          reserveTermName("top-level name", topVal.name, topVal.span)
           valMap += topVal.name -> ValSig(valId(moduleName, topVal.name), topVal.name, resolveTypeRefStatic(topVal.tpe, Set.empty))
 
         for defDef <- module.defs do
-          if defMap.contains(defDef.name) || valMap.contains(defDef.name) then
-            break(Left(duplicate("top-level name", defDef.name, defDef.span)))
+          reserveTermName("top-level name", defDef.name, defDef.span)
           val paramTypes = defDef.params.map(param => resolveTypeRefStatic(param.tpe, defDef.typeParams.toSet))
           val resultType = resolveTypeRefStatic(defDef.returnType, defDef.typeParams.toSet)
           defMap += defDef.name -> DefSig(
@@ -145,10 +148,9 @@ object Checker:
             Some(useDecl.span)
           )
         )
+        _ <- ensureImportedTermsDisjoint(current, imported, useDecl)
         mergedEnums <- mergeNamedMap("enum", current.enums, imported.enums, useDecl)
-        mergedDefs <- mergeNamedMap("definition", current.defs, imported.defs, useDecl)
-        mergedVals <- mergeNamedMap("top-level value", current.vals, imported.vals, useDecl)
-      yield SignatureEnv(mergedEnums, mergedDefs, mergedVals, current.builtins)
+      yield SignatureEnv(mergedEnums, current.defs ++ imported.defs, current.vals ++ imported.vals, current.builtins)
     }
 
   private def mergeNamedMap[A](
@@ -169,6 +171,33 @@ object Checker:
         )
       case None =>
         Right(current ++ imported)
+
+  private def ensureImportedTermsDisjoint(
+      current: SignatureEnv,
+      imported: SignatureEnv,
+      useDecl: UseDecl
+  ): Either[VeriqenError, Unit] =
+    val currentTerms = termNameKinds(current)
+    val importedTerms = termNameKinds(imported)
+    importedTerms.keys.find(currentTerms.contains) match
+      case Some(conflict) =>
+        Left(
+          VeriqenError(
+            "type.ambiguous-import",
+            ErrorCategory.Type,
+            s"Importing module '${useDecl.moduleName}' introduces conflicting term name '$conflict' (${currentTerms(conflict)} vs ${importedTerms(conflict)})",
+            Some(useDecl.span)
+          )
+        )
+      case None =>
+        Right(())
+
+  private def termNameKinds(signatures: SignatureEnv): Map[String, String] =
+    val valTerms = signatures.vals.keysIterator.map(_ -> "top-level value")
+    val defTerms = signatures.defs.keysIterator.map(_ -> "definition")
+    val constructorTerms =
+      signatures.enums.valuesIterator.flatMap(_.cases.keysIterator.map(_ -> "constructor"))
+    (valTerms ++ defTerms ++ constructorTerms).toMap
 
   private final case class LocalBinding(tpe: Type, id: String)
   private final case class Env(

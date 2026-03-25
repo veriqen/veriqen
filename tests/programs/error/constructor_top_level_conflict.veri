@@ -1,0 +1,10 @@
+enum Option[T] {
+  case Some(value: T)
+  case None
+}
+
+val Some: Int = 42
+
+fn main(): Int {
+  Some
+}

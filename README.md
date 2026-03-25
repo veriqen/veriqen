@@ -149,8 +149,9 @@ module loading through explicit sibling `use` declarations.
 
 Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
 slice intentionally keeps module loading direct and explicit: no wildcard imports, no
-aliasing, and no package search yet. `inspect --stage modules` now exposes the loaded
-module graph as machine-readable JSON.
+aliasing, and no package search yet. Missing imports, import cycles, and conflicting
+imported term names now fail with machine-readable diagnostics, and `inspect --stage
+modules` exposes the loaded module graph as machine-readable JSON.
 
 Migration plans now capture both workspace manifest assumptions and source-state
 fingerprints, so replay safety extends to source rewrites as well as metadata updates.

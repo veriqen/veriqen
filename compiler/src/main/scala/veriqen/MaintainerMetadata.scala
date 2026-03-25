@@ -293,6 +293,20 @@ object MaintainerMetadata:
         requiredRegressions = List("parser/brace-module", "parser/fn-declaration", "parser/match-expr", "parser/use-declaration")
       ),
       PassContractRecord(
+        id = "driver.load-module-graph",
+        subsystem = "module-system",
+        summary = "Loads the explicit sibling-module graph induced by `use` declarations before checker passes run.",
+        inputs = List("entry-module-path", "source-text"),
+        outputs = List("module-graph"),
+        guarantees = List(
+          "missing imported sibling modules are rejected with machine-readable diagnostics",
+          "import cycles are rejected before checker passes assume a stable module graph",
+          "loaded module names remain unique within the current compilation graph"
+        ),
+        invariants = List("module.direct-imports-explicit"),
+        requiredRegressions = List("driver/import-not-found", "driver/import-cycle")
+      ),
+      PassContractRecord(
         id = "checker.collect-signatures",
         subsystem = "checker",
         summary = "Collects top-level enum, constructor, value, and function signatures before expression checking.",
@@ -300,10 +314,11 @@ object MaintainerMetadata:
         outputs = List("signature-environment"),
         guarantees = List(
           "top-level duplicate names are rejected before later passes run",
+          "constructor names share one explicit term namespace with top-level values and functions inside a module",
           "stable entity ids exist for top-level language constructs"
         ),
         invariants = List("type.top-level-contracts-explicit"),
-        requiredRegressions = List("checker/duplicate-top-level")
+        requiredRegressions = List("checker/duplicate-top-level", "checker/top-level-term-namespace")
       ),
       PassContractRecord(
         id = "checker.typecheck-module",
@@ -315,7 +330,8 @@ object MaintainerMetadata:
           "typed expressions are normalized after type inference",
           "constructor and branch usage is checked against known ADT signatures",
           "basic match exhaustiveness and unreachable-case checks reject obviously dead branches",
-          "local binder conflicts are rejected so name resolution stays explicit across parameters, blocks, and patterns"
+          "local binder conflicts are rejected so name resolution stays explicit across parameters, blocks, and patterns",
+          "imported term-name conflicts are rejected so cross-module value/function/constructor resolution stays explicit"
         ),
         invariants = List("type.top-level-contracts-explicit"),
         requiredRegressions = List(
@@ -323,7 +339,8 @@ object MaintainerMetadata:
           "checker/match-branch-types",
           "checker/match-exhaustiveness",
           "checker/match-reachability",
-          "checker/local-binder-conflicts"
+          "checker/local-binder-conflicts",
+          "checker/import-term-conflicts"
         )
       ),
       PassContractRecord(

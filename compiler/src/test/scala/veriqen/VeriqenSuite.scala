@@ -196,6 +196,38 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("\"category\":\"type\""))
   }
 
+  test("import cycles are rejected before checking") {
+    val workspace = createImportCycleWorkspace()
+    val result = Main.dispatch(List("check", workspace.resolve("main.veri").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("module.import-cycle"))
+    assert(error.contains("\"category\":\"type\""))
+  }
+
+  test("conflicting imported term names are rejected across value and definition kinds") {
+    val workspace = createAmbiguousImportWorkspace()
+    val result = Main.dispatch(List("check", workspace.resolve("main.veri").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.ambiguous-import"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("shared"))
+    assert(error.contains("top-level value"))
+    assert(error.contains("definition"))
+  }
+
+  test("conflicting imported constructor names are rejected statically") {
+    val workspace = createAmbiguousConstructorImportWorkspace()
+    val result = Main.dispatch(List("check", workspace.resolve("main.veri").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.ambiguous-import"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Shared"))
+    assert(error.contains("constructor"))
+  }
+
   test("non-exhaustive bool match is rejected statically") {
     val result = Main.dispatch(List("check", err("non_exhaustive_bool").toString))
     assert(result.isLeft)
@@ -239,6 +271,26 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("type.binding-name-conflict"))
     assert(error.contains("\"category\":\"type\""))
     assert(error.contains("Parameter"))
+  }
+
+  test("constructor names cannot be reused by top-level terms") {
+    val result = Main.dispatch(List("check", err("constructor_top_level_conflict").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.duplicate-definition"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("top-level name"))
+    assert(error.contains("Some"))
+  }
+
+  test("constructor names must stay unique across enums in one module") {
+    val result = Main.dispatch(List("check", err("duplicate_constructor_names").toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.duplicate-definition"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("constructor"))
+    assert(error.contains("Shared"))
   }
 
   test("block local bindings cannot shadow existing local names") {
@@ -1259,6 +1311,85 @@ class VeriqenSuite extends munit.FunSuite:
       workspace.resolve("helper.veri"),
       """fn answer(): Int {
         |  42
+        |}
+        |""".stripMargin
+    )
+    workspace
+
+  private def createImportCycleWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-import-cycle-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use helper
+        |
+        |fn main(): Int {
+        |  answer()
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("helper.veri"),
+      """use main
+        |
+        |fn answer(): Int {
+        |  42
+        |}
+        |""".stripMargin
+    )
+    workspace
+
+  private def createAmbiguousImportWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-ambiguous-import-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use left
+        |use right
+        |
+        |fn main(): Int {
+        |  0
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("left.veri"),
+      """fn shared(): Int {
+        |  1
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("right.veri"),
+      """val shared: Int = 2
+        |""".stripMargin
+    )
+    workspace
+
+  private def createAmbiguousConstructorImportWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-ambiguous-ctor-import-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("main.veri"),
+      """use left
+        |use right
+        |
+        |fn main(): Int {
+        |  0
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("left.veri"),
+      """enum LeftBox {
+        |  case Shared(value: Int)
+        |}
+        |""".stripMargin
+    )
+    Files.writeString(
+      workspace.resolve("right.veri"),
+      """enum RightBox {
+        |  case Shared(value: Bool)
         |}
         |""".stripMargin
     )

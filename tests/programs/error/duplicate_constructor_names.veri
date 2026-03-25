@@ -1,0 +1,11 @@
+enum LeftBox {
+  case Shared
+}
+
+enum RightBox {
+  case Shared
+}
+
+fn main(): Int {
+  0
+}
