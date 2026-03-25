@@ -227,6 +227,11 @@ Non-automatic actions and review sites must use ids that the bootstrap manifest/
 can actually track; otherwise they would remain permanently unresolved and are rejected
 at artifact-validation time.
 
+Those known runtime surface ids are now also bound to specific entities. The validator
+rejects artifacts that reuse a bootstrap action or review-site id for a different change
+entity, because that would make progress tracking and resolution hints disagree about
+what the id actually means.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

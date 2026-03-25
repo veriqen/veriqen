@@ -809,6 +809,48 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("action::workspace::unknown-manual"))
   }
 
+  test("release validate-artifact rejects automatic actions whose runtime binding entity does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\",\n      \"rule_id\": \"workspace.set-toolchain-version\"",
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-entity-mismatch"))
+    assert(error.contains("action::workspace::set-toolchain-version"))
+  }
+
+  test("release validate-artifact rejects non-automatic actions whose runtime binding entity does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy\"",
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::migration-policy\",\n      \"rule_id\": \"workspace.add-migration-policy\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-entity-mismatch"))
+    assert(error.contains("action::workspace::set-mixed-version-policy"))
+  }
+
   test("release validate-artifact rejects review sites without bootstrap resolvers") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
@@ -828,6 +870,27 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.release-artifact-unknown-review-site"))
     assert(error.contains("review::workspace::unknown-policy"))
+  }
+
+  test("release validate-artifact rejects review sites whose runtime binding entity does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::migration-policy\"",
+          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-entity-mismatch"))
+    assert(error.contains("review::workspace::migration-policy"))
   }
 
   test("release validate-artifact rejects auto-migratable changes without migration availability") {
@@ -920,8 +983,8 @@ class VeriqenSuite extends munit.FunSuite:
       Files
         .readString(artifact)
         .replace(
-          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::migration-policy\"",
-          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::toolchain-version-pin\""
+          "\"entity_id\": \"workspace::toolchain-version-pin\",\n      \"entity_kind\": \"workspace\",\n      \"summary\": \"Projects should pin the Veriqen toolchain version for migration-aware automation.\",\n      \"compatibility\": \"auto-migratable\"",
+          "\"entity_id\": \"workspace::toolchain-version-pin\",\n      \"entity_kind\": \"workspace\",\n      \"summary\": \"Projects should pin the Veriqen toolchain version for migration-aware automation.\",\n      \"compatibility\": \"review-migratable\""
         )
     )
 
@@ -929,7 +992,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isLeft)
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.release-artifact-review-migratable-without-review-surface"))
-    assert(error.contains("workspace::migration-policy"))
+    assert(error.contains("workspace::toolchain-version-pin"))
   }
 
   test("release validate-artifact rejects blocked changes with automatic actions") {

@@ -4,18 +4,18 @@ import java.nio.file.{Files, Path}
 import scala.util.Using
 
 object ReleaseArtifactLoader:
-  private val KnownAutomaticActionIds =
-    Set(
-      "action::workspace::set-toolchain-version",
-      SourceMigration.RenameEffectKeywordActionId
+  private val KnownAutomaticActionBindings =
+    Map(
+      "action::workspace::set-toolchain-version" -> "workspace::toolchain-version-pin",
+      SourceMigration.RenameEffectKeywordActionId -> "syntax::effect-clause-keyword"
     )
-  private val KnownInteractiveActionIds =
-    Set(
-      "action::workspace::set-mixed-version-policy"
+  private val KnownInteractiveActionBindings =
+    Map(
+      "action::workspace::set-mixed-version-policy" -> "workspace::mixed-version-policy"
     )
-  private val KnownReviewSiteIds =
-    Set(
-      "review::workspace::migration-policy"
+  private val KnownReviewSiteBindings =
+    Map(
+      "review::workspace::migration-policy" -> "workspace::migration-policy"
     )
 
   final case class IndexedTransition(reference: String, transition: ReleaseRegistry.ReleaseTransition)
@@ -176,6 +176,7 @@ object ReleaseArtifactLoader:
         "migration.release-artifact-unknown-review-site-entity",
         missing => s"Review site refers to unknown semantic change entity '$missing' in release artifact ${transition.fromVersion} -> ${transition.toVersion}"
       )
+      _ <- validateRuntimeSurfaceEntityBindings(transition)
       _ <- validateChangeRequirements(transition)
       _ <- validateChangeCompatibilityContracts(transition)
       _ <- validateChangeMigrationSurfaceContracts(transition)
@@ -400,6 +401,50 @@ object ReleaseArtifactLoader:
         left
     }
 
+  private def validateRuntimeSurfaceEntityBindings(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    for
+      _ <- validateActionEntityBindings(transition, KnownAutomaticActionBindings)
+      _ <- validateActionEntityBindings(transition, KnownInteractiveActionBindings)
+      _ <- validateReviewSiteEntityBindings(transition)
+    yield ()
+
+  private def validateActionEntityBindings(
+      transition: ReleaseRegistry.ReleaseTransition,
+      expectedEntities: Map[String, String]
+  ): Either[VeriqenError, Unit] =
+    transition.actions.find { action =>
+      expectedEntities.get(action.actionId).exists(expected => action.entityId != expected)
+    } match
+      case Some(action) =>
+        val expected = expectedEntities(action.actionId)
+        Left(
+          migrationError(
+            "migration.release-artifact-runtime-surface-entity-mismatch",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} binds action '${action.actionId}' to entity '${action.entityId}', but bootstrap runtime expects '$expected'"
+          )
+        )
+      case None =>
+        Right(())
+
+  private def validateReviewSiteEntityBindings(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.reviewSites.find { site =>
+      KnownReviewSiteBindings.get(site.siteId).exists(expected => site.entityId != expected)
+    } match
+      case Some(site) =>
+        val expected = KnownReviewSiteBindings(site.siteId)
+        Left(
+          migrationError(
+            "migration.release-artifact-runtime-surface-entity-mismatch",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} binds review site '${site.siteId}' to entity '${site.entityId}', but bootstrap runtime expects '$expected'"
+          )
+        )
+      case None =>
+        Right(())
+
   private def validateChangeCompatibilityContracts(
       transition: ReleaseRegistry.ReleaseTransition
   ): Either[VeriqenError, Unit] =
@@ -500,7 +545,7 @@ object ReleaseArtifactLoader:
   private def validateAutomaticActionImplementations(
       transition: ReleaseRegistry.ReleaseTransition
   ): Either[VeriqenError, Unit] =
-    transition.actions.find(action => action.mode == ReleaseRegistry.ActionMode.Automatic && !KnownAutomaticActionIds.contains(action.actionId)) match
+    transition.actions.find(action => action.mode == ReleaseRegistry.ActionMode.Automatic && !KnownAutomaticActionBindings.contains(action.actionId)) match
       case Some(action) =>
         Left(
           migrationError(
@@ -514,7 +559,7 @@ object ReleaseArtifactLoader:
   private def validateInteractiveActionImplementations(
       transition: ReleaseRegistry.ReleaseTransition
   ): Either[VeriqenError, Unit] =
-    transition.actions.find(action => action.mode != ReleaseRegistry.ActionMode.Automatic && !KnownInteractiveActionIds.contains(action.actionId)) match
+    transition.actions.find(action => action.mode != ReleaseRegistry.ActionMode.Automatic && !KnownInteractiveActionBindings.contains(action.actionId)) match
       case Some(action) =>
         Left(
           migrationError(
@@ -528,7 +573,7 @@ object ReleaseArtifactLoader:
   private def validateReviewSiteImplementations(
       transition: ReleaseRegistry.ReleaseTransition
   ): Either[VeriqenError, Unit] =
-    transition.reviewSites.find(site => !KnownReviewSiteIds.contains(site.siteId)) match
+    transition.reviewSites.find(site => !KnownReviewSiteBindings.contains(site.siteId)) match
       case Some(site) =>
         Left(
           migrationError(
