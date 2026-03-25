@@ -777,4 +777,13 @@ This repository inherits the general persona and memory guidance from
 - それは artifact contract として遅すぎるので、loader 側で
   bootstrap runtime が本当に実行できる automatic action id だけを許すようにした。
 
+### 2026-03-25: compatibility and migration availability now have to agree
+
+- release artifact の `compatibility` と `migration_available` が食い違うと、
+  maintainer surface では移行可能と言いながら metadata 上では不可能、みたいな
+  意味の割れ方が起きる。
+- なので bootstrap では、`auto-migratable` と `review-migratable` は
+  `migration_available = true`、`blocked` は `false` でなければ
+  `validate-artifact` が拒否するようにした。
+
 </INSTRUCTIONS>
