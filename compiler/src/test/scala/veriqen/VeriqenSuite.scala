@@ -848,6 +848,69 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("workspace::mixed-version-policy"))
   }
 
+  test("release validate-artifact rejects auto-migratable changes without automatic actions") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\"",
+          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"blocked\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-auto-migratable-without-automatic-action"))
+    assert(error.contains("syntax::effect-clause-keyword"))
+  }
+
+  test("release validate-artifact rejects review-migratable changes without review surface") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::migration-policy\"",
+          "\"site_id\": \"review::workspace::migration-policy\",\n      \"entity_id\": \"workspace::toolchain-version-pin\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-review-migratable-without-review-surface"))
+    assert(error.contains("workspace::migration-policy"))
+  }
+
+  test("release validate-artifact rejects blocked changes with automatic actions") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy\",\n      \"layer\": \"manifest\",\n      \"mode\": \"blocked\"",
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy\",\n      \"layer\": \"manifest\",\n      \"mode\": \"automatic\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-blocked-change-has-nonblocked-action"))
+    assert(error.contains("workspace::mixed-version-policy"))
+  }
+
   test("release validate-index reports loaded release pairs") {
     val index = repoRoot.resolve("compiler/src/main/resources/veriqen/releases/index.json")
     val result = Main.dispatch(List("release", "validate-index", index.toString, "--format", "json"))

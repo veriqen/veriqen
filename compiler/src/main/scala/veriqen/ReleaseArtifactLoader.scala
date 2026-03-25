@@ -170,6 +170,7 @@ object ReleaseArtifactLoader:
       )
       _ <- validateChangeRequirements(transition)
       _ <- validateChangeCompatibilityContracts(transition)
+      _ <- validateChangeMigrationSurfaceContracts(transition)
       _ <- validateActionContracts(transition, changeByEntity)
       _ <- validateAutomaticActionImplementations(transition)
       _ <- validateTopLevelValidationSurface(transition)
@@ -408,6 +409,47 @@ object ReleaseArtifactLoader:
               s"Semantic change entity '${change.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion} uses compatibility '${change.compatibility.wireValue}' but migration_available is ${change.migrationAvailable}"
             )
           )
+      case (left @ Left(_), _) =>
+        left
+    }
+
+  private def validateChangeMigrationSurfaceContracts(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.changes.foldLeft[Either[VeriqenError, Unit]](Right(())) {
+      case (Right(_), change) =>
+        val entityActions = transition.actions.filter(_.entityId == change.entityId)
+        val entityReviewSites = transition.reviewSites.filter(_.entityId == change.entityId)
+        change.compatibility match
+          case ReleaseRegistry.CompatibilityClass.AutoMigratable =>
+            if entityActions.exists(_.mode == ReleaseRegistry.ActionMode.Automatic) then Right(())
+            else
+              Left(
+                migrationError(
+                  "migration.release-artifact-auto-migratable-without-automatic-action",
+                  s"Semantic change entity '${change.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion} is auto-migratable but has no automatic action"
+                )
+              )
+          case ReleaseRegistry.CompatibilityClass.ReviewMigratable =>
+            if entityActions.exists(_.mode == ReleaseRegistry.ActionMode.Proposed) || entityReviewSites.nonEmpty then Right(())
+            else
+              Left(
+                migrationError(
+                  "migration.release-artifact-review-migratable-without-review-surface",
+                  s"Semantic change entity '${change.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion} is review-migratable but exposes no proposed action or review site"
+                )
+              )
+          case ReleaseRegistry.CompatibilityClass.Blocked =>
+            if entityActions.exists(action => action.mode == ReleaseRegistry.ActionMode.Automatic || action.mode == ReleaseRegistry.ActionMode.Proposed) then
+              Left(
+                migrationError(
+                  "migration.release-artifact-blocked-change-has-nonblocked-action",
+                  s"Semantic change entity '${change.entityId}' in release artifact ${transition.fromVersion} -> ${transition.toVersion} is blocked but still declares automatic or proposed actions"
+                )
+              )
+            else Right(())
+          case _ =>
+            Right(())
       case (left @ Left(_), _) =>
         left
     }

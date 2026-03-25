@@ -217,6 +217,11 @@ The same validator now also keeps `compatibility` and `migration_available` alig
 release changes. In bootstrap metadata, `auto-migratable` and `review-migratable`
 changes must actually claim migration availability, while `blocked` changes must not.
 
+It also checks that those compatibility labels are backed by the right migration surface:
+`auto-migratable` changes must expose at least one automatic action,
+`review-migratable` changes must expose a proposed action or review site,
+and `blocked` changes cannot still carry automatic or proposed actions.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.
