@@ -222,6 +222,11 @@ It also checks that those compatibility labels are backed by the right migration
 `review-migratable` changes must expose a proposed action or review site,
 and `blocked` changes cannot still carry automatic or proposed actions.
 
+The bootstrap validator now applies the same rule to review-tracked runtime surfaces.
+Non-automatic actions and review sites must use ids that the bootstrap manifest/runtime
+can actually track; otherwise they would remain permanently unresolved and are rejected
+at artifact-validation time.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

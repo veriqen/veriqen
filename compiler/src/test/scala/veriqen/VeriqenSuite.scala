@@ -788,6 +788,48 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("action::workspace::unknown-automatic"))
   }
 
+  test("release validate-artifact rejects non-automatic actions without bootstrap resolvers") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\"",
+          "\"action_id\": \"action::workspace::unknown-manual\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-interactive-action"))
+    assert(error.contains("action::workspace::unknown-manual"))
+  }
+
+  test("release validate-artifact rejects review sites without bootstrap resolvers") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"site_id\": \"review::workspace::migration-policy\"",
+          "\"site_id\": \"review::workspace::unknown-policy\""
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-review-site"))
+    assert(error.contains("review::workspace::unknown-policy"))
+  }
+
   test("release validate-artifact rejects auto-migratable changes without migration availability") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")

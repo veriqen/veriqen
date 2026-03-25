@@ -9,6 +9,14 @@ object ReleaseArtifactLoader:
       "action::workspace::set-toolchain-version",
       SourceMigration.RenameEffectKeywordActionId
     )
+  private val KnownInteractiveActionIds =
+    Set(
+      "action::workspace::set-mixed-version-policy"
+    )
+  private val KnownReviewSiteIds =
+    Set(
+      "review::workspace::migration-policy"
+    )
 
   final case class IndexedTransition(reference: String, transition: ReleaseRegistry.ReleaseTransition)
 
@@ -173,6 +181,8 @@ object ReleaseArtifactLoader:
       _ <- validateChangeMigrationSurfaceContracts(transition)
       _ <- validateActionContracts(transition, changeByEntity)
       _ <- validateAutomaticActionImplementations(transition)
+      _ <- validateInteractiveActionImplementations(transition)
+      _ <- validateReviewSiteImplementations(transition)
       _ <- validateTopLevelValidationSurface(transition)
     yield transition
 
@@ -496,6 +506,34 @@ object ReleaseArtifactLoader:
           migrationError(
             "migration.release-artifact-unknown-automatic-action",
             s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} declares automatic action '${action.actionId}', but bootstrap runtime has no handler for it"
+          )
+        )
+      case None =>
+        Right(())
+
+  private def validateInteractiveActionImplementations(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.actions.find(action => action.mode != ReleaseRegistry.ActionMode.Automatic && !KnownInteractiveActionIds.contains(action.actionId)) match
+      case Some(action) =>
+        Left(
+          migrationError(
+            "migration.release-artifact-unknown-interactive-action",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} declares non-automatic action '${action.actionId}', but bootstrap runtime has no resolution tracker for it"
+          )
+        )
+      case None =>
+        Right(())
+
+  private def validateReviewSiteImplementations(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    transition.reviewSites.find(site => !KnownReviewSiteIds.contains(site.siteId)) match
+      case Some(site) =>
+        Left(
+          migrationError(
+            "migration.release-artifact-unknown-review-site",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} declares review site '${site.siteId}', but bootstrap runtime has no resolution tracker for it"
           )
         )
       case None =>
