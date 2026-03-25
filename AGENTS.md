@@ -710,4 +710,14 @@ This repository inherits the general persona and memory guidance from
 - これで name resolution がだいぶ explicit になって、AI maintainer にとっても
   「どの `x` がどの `x` なのか」が起きにくい表面に少し寄った。
 
+### 2026-03-25: module term namespace hardening
+
+- module 系の bootstrap をもう少し maintenance-friendly に締めて、`use` の読み込み前段で
+  import cycle を回帰として固定しつつ、top-level value / definition / constructor が
+  module 境界をまたいで曖昧に衝突するケースを静的拒否するようにした。
+- 同じ流れで module 内でも constructor 名が top-level term namespace を共有するように
+  して、enum case と val / fn が静かに同名で共存する穴も塞いだ。
+- maintainer metadata と README もその ratchet に合わせて更新し、`sbt test` 93 件グリーン
+  まで確認してから `Harden module term namespace diagnostics` としてコミットした。
+
 </INSTRUCTIONS>
