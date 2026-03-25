@@ -420,6 +420,7 @@ object ReleaseArtifactLoader:
     for
       _ <- MaintainerMetadata.validateValidationIds(transition.validation.requiredValidationIds.distinct.sorted).map(_ => ())
       _ <- validateTypecheckValidationContract(transition)
+      _ <- validatePackageGraphChecks(transition)
       _ <- ReleaseAcceptanceChecks.validateTestIds(transition.validation.requiredTests).map(_ => ())
       _ <- ReleaseAcceptanceChecks.validateBenchmarkIds(transition.validation.requiredBenchmarks).map(_ => ())
       _ <- ReleaseAcceptanceChecks.validateBehaviorRegressionIds(transition.validation.behaviorRegressions).map(_ => ())
@@ -437,6 +438,35 @@ object ReleaseArtifactLoader:
           s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} must keep validation.requires_typecheck aligned with whether 'typecheck' appears in validation.required_validations"
         )
       )
+
+  private def validatePackageGraphChecks(
+      transition: ReleaseRegistry.ReleaseTransition
+  ): Either[VeriqenError, Unit] =
+    for
+      packageGraphValidationRecords <- MaintainerMetadata.validateValidationIds(transition.validation.packageGraphChecks.distinct.sorted)
+      _ <-
+        transition.validation.packageGraphChecks.find(check => !transition.validation.requiredValidationIds.contains(check)) match
+          case Some(check) =>
+            Left(
+              migrationError(
+                "migration.release-artifact-package-graph-check-not-required",
+                s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} declares package_graph_check '$check' but does not include it in validation.required_validations"
+              )
+            )
+          case None =>
+            Right(())
+      _ <-
+        packageGraphValidationRecords.find(_.validationKind != "workspace-check") match
+          case Some(record) =>
+            Left(
+              migrationError(
+                "migration.release-artifact-package-graph-check-kind-mismatch",
+                s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} uses package_graph_check '${record.id}' with validation kind '${record.validationKind}', but package_graph_checks must reference concrete workspace checks"
+              )
+            )
+          case None =>
+            Right(())
+    yield ()
 
   private def migrationError(code: String, message: String): VeriqenError =
     VeriqenError(code, ErrorCategory.Migration, message, None)

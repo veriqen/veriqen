@@ -203,6 +203,12 @@ validation requirements. It also rejects drift between
 `validation.required_validations`, so migration plans and release-gate cannot disagree
 about whether workspace typechecking is mandatory.
 
+`package_graph_checks` are now treated as part of that same contract surface too.
+Artifacts must reference known validation ids there, those ids must stay listed in
+`validation.required_validations`, and they must be concrete `workspace-check`
+validations rather than broader policy markers that the manifest layer cannot execute
+directly.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.

@@ -553,6 +553,67 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("typecheck"))
   }
 
+  test("release validate-artifact rejects unknown package graph checks") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"package_graph_checks\": [\n      \"workspace-migration-policy\"\n    ]",
+          "\"package_graph_checks\": [\n      \"not-a-package-check\"\n    ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("maintainer.unknown-validation"))
+    assert(error.contains("not-a-package-check"))
+  }
+
+  test("release validate-artifact rejects package graph checks that are not required validations") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replaceFirst("\"workspace-migration-policy\"", "\"manual-review\"")
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-package-graph-check-not-required"))
+    assert(error.contains("workspace-migration-policy"))
+  }
+
+  test("release validate-artifact rejects package graph checks that are not concrete workspace checks") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replaceFirst("\"workspace-migration-policy\"", "\"manual-review\"")
+        .replace(
+          "\"package_graph_checks\": [\n      \"workspace-migration-policy\"\n    ]",
+          "\"package_graph_checks\": [\n      \"manual-review\"\n    ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-package-graph-check-kind-mismatch"))
+    assert(error.contains("manual-review"))
+  }
+
   test("release validate-artifact rejects unknown required test ids") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
