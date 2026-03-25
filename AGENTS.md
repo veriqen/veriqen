@@ -745,4 +745,12 @@ This repository inherits the general persona and memory guidance from
 - これで `validate-artifact` や registry load は「JSON として読める」だけでなく、
   maintainer query や migration loop に曖昧な metadata を流し込みにくくなった。
 
+### 2026-03-25: release artifact action contracts hardened
+
+- release artifact の hardening をもう一段進めて、semantic change が宣言する
+  `validation_requirements` 自体も未知 id を含めないようにし、action 側では
+  参照先 change が宣言していない `rule_id` や `validation_tags` を拒否するようにした。
+- これで artifact validation は cross-reference の存在確認だけでなく、
+  change / action / validation の契約 drift も load 時点で落とせるようになった。
+
 </INSTRUCTIONS>
