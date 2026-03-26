@@ -824,4 +824,12 @@ This repository inherits the general persona and memory guidance from
 - そこも塞いで、bootstrap runtime が知っている action id は期待された
   migration rule と一致していなければ `validate-artifact` が拒否するようにした。
 
+### 2026-03-26: entity compatibility dropped a dead behavior-regression flag
+
+- `entity-compatibility` JSON には `requires_behavior_regression` があったけど、
+  現行の validation vocabulary ではその値を true にできる経路がなく、
+  maintainer surface 上のほぼ死んだフラグになっていた。
+- なので schema / implementation / draft からその field を落として、
+  bootstrap で本当に表現できる validation 情報だけを出すようにした。
+
 </INSTRUCTIONS>
