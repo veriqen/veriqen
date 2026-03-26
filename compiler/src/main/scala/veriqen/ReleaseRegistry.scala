@@ -304,7 +304,6 @@ object ReleaseRegistry:
             "rule_ids" -> Json.arr(change.ruleIds.map(Json.str)*),
             "validation" -> Json.obj(
               "requires_typecheck" -> Json.bool(change.validationRequirements.contains("typecheck")),
-              "requires_behavior_regression" -> Json.bool(change.validationRequirements.contains("behavior-regression")),
               "requires_manual_review" -> Json.bool(change.validationRequirements.contains("manual-review")),
               "required_tests" -> Json.arr(),
               "required_benchmarks" -> Json.arr()

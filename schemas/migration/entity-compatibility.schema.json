@@ -78,14 +78,10 @@
       "additionalProperties": false,
       "required": [
         "requires_typecheck",
-        "requires_behavior_regression",
         "requires_manual_review"
       ],
       "properties": {
         "requires_typecheck": {
-          "type": "boolean"
-        },
-        "requires_behavior_regression": {
           "type": "boolean"
         },
         "requires_manual_review": {

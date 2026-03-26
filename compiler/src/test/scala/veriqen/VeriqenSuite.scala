@@ -1199,6 +1199,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"entity-compatibility\""))
     assert(json.contains("\"compatibility\":\"review-migratable\""))
     assert(json.contains("\"requires_manual_review\":true"))
+    assert(!json.contains("requires_behavior_regression"))
     assert(json.contains("\"field\":\"migration_policy\""))
     assert(json.contains("\"status\":\"unknown\""))
   }

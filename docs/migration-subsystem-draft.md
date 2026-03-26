@@ -232,7 +232,6 @@ Example record:
   ],
   "validation": {
     "requires_typecheck": true,
-    "requires_behavior_regression": true,
     "requires_manual_review": false
   }
 }
