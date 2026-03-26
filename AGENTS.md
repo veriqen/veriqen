@@ -832,4 +832,11 @@ This repository inherits the general persona and memory guidance from
 - なので schema / implementation / draft からその field を落として、
   bootstrap で本当に表現できる validation 情報だけを出すようにした。
 
+### 2026-03-26: entity compatibility no longer emits always-empty arrays
+
+- 同じ流れで、`entity-compatibility` に常に空配列として出ていた
+  `required_tests` / `required_benchmarks` / `ambiguities` も落とした。
+- 今の bootstrap で実際に持っていない粒度の情報を、空であることで
+  「そこに概念はある」かのように見せるのはノイズなので、 surface を薄くした。
+
 </INSTRUCTIONS>
