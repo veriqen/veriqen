@@ -14,6 +14,11 @@ object ReleaseArtifactLoader:
       "action::workspace::set-toolchain-version" -> ReleaseRegistry.MigrationLayer.Manifest,
       SourceMigration.RenameEffectKeywordActionId -> ReleaseRegistry.MigrationLayer.Source
     )
+  private val KnownAutomaticActionRules =
+    Map(
+      "action::workspace::set-toolchain-version" -> "workspace.set-toolchain-version",
+      SourceMigration.RenameEffectKeywordActionId -> "source.rename-effect-keyword"
+    )
   private val KnownInteractiveActionBindings =
     Map(
       "action::workspace::set-mixed-version-policy" -> "workspace::mixed-version-policy"
@@ -21,6 +26,10 @@ object ReleaseArtifactLoader:
   private val KnownInteractiveActionLayers =
     Map(
       "action::workspace::set-mixed-version-policy" -> ReleaseRegistry.MigrationLayer.Manifest
+    )
+  private val KnownInteractiveActionRules =
+    Map(
+      "action::workspace::set-mixed-version-policy" -> "workspace.set-mixed-version-policy"
     )
   private val KnownReviewSiteBindings =
     Map(
@@ -600,6 +609,8 @@ object ReleaseArtifactLoader:
     for
       _ <- validateActionLayerContracts(transition, KnownAutomaticActionLayers)
       _ <- validateActionLayerContracts(transition, KnownInteractiveActionLayers)
+      _ <- validateActionRuleContracts(transition, KnownAutomaticActionRules)
+      _ <- validateActionRuleContracts(transition, KnownInteractiveActionRules)
       _ <- validateReviewSiteCandidateContracts(transition)
     yield ()
 
@@ -616,6 +627,24 @@ object ReleaseArtifactLoader:
           migrationError(
             "migration.release-artifact-runtime-surface-layer-mismatch",
             s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} binds action '${action.actionId}' to layer '${action.layer.wireValue}', but bootstrap runtime expects '${expected.wireValue}'"
+          )
+        )
+      case None =>
+        Right(())
+
+  private def validateActionRuleContracts(
+      transition: ReleaseRegistry.ReleaseTransition,
+      expectedRules: Map[String, String]
+  ): Either[VeriqenError, Unit] =
+    transition.actions.find { action =>
+      expectedRules.get(action.actionId).exists(expected => action.ruleId != expected)
+    } match
+      case Some(action) =>
+        val expected = expectedRules(action.actionId)
+        Left(
+          migrationError(
+            "migration.release-artifact-runtime-surface-rule-mismatch",
+            s"Release artifact ${transition.fromVersion} -> ${transition.toVersion} binds action '${action.actionId}' to rule '${action.ruleId}', but bootstrap runtime expects '$expected'"
           )
         )
       case None =>

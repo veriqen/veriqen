@@ -872,6 +872,31 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("action::workspace::set-toolchain-version"))
   }
 
+  test("release validate-artifact rejects automatic actions whose runtime rule id does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\",\n      \"rule_id\": \"workspace.set-toolchain-version\"",
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\",\n      \"rule_id\": \"workspace.set-toolchain-version-v2\""
+        )
+        .replace(
+          "\"rule_ids\": [\n        \"workspace.set-toolchain-version\"\n      ]",
+          "\"rule_ids\": [\n        \"workspace.set-toolchain-version-v2\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-rule-mismatch"))
+    assert(error.contains("action::workspace::set-toolchain-version"))
+  }
+
   test("release validate-artifact rejects non-automatic actions whose runtime layer does not match") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
@@ -890,6 +915,31 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isLeft)
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.release-artifact-runtime-surface-layer-mismatch"))
+    assert(error.contains("action::workspace::set-mixed-version-policy"))
+  }
+
+  test("release validate-artifact rejects non-automatic actions whose runtime rule id does not match") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy\"",
+          "\"action_id\": \"action::workspace::set-mixed-version-policy\",\n      \"entity_id\": \"workspace::mixed-version-policy\",\n      \"rule_id\": \"workspace.set-mixed-version-policy-v2\""
+        )
+        .replace(
+          "\"rule_ids\": [\n        \"workspace.set-mixed-version-policy\"\n      ]",
+          "\"rule_ids\": [\n        \"workspace.set-mixed-version-policy-v2\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-runtime-surface-rule-mismatch"))
     assert(error.contains("action::workspace::set-mixed-version-policy"))
   }
 

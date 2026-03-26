@@ -237,6 +237,11 @@ actually expects: action ids must keep their expected migration layer, and revie
 must keep candidate sets aligned with the accepted values returned by the workspace
 resolution hints they point to.
 
+Known bootstrap action ids are now also bound to their expected migration rules. An
+artifact cannot silently retarget a familiar runtime action id to a different `rule_id`,
+even if the surrounding change metadata is rewritten to make that new rule look locally
+consistent.
+
 Performance gating now respects that same acceptance surface: the embedded
 `performance_gate` report exposes `active_validation_ids`, so a release pair can choose
 whether compile latency, runtime envelope, or both actually participate in readiness.
