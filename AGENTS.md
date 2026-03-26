@@ -817,4 +817,11 @@ This repository inherits the general persona and memory guidance from
 - つまり runtime surface は id だけでなく、「どの層で動くか」「どの選択肢を出すか」
   まで bootstrap runtime と一致していなければならない。
 
+### 2026-03-26: known runtime action ids now pin their rule ids too
+
+- 最後に残っていた意味の割れ方として、known な action id が同じ entity / layer を
+  指したまま `rule_id` だけ差し替わる余地があった。
+- そこも塞いで、bootstrap runtime が知っている action id は期待された
+  migration rule と一致していなければ `validate-artifact` が拒否するようにした。
+
 </INSTRUCTIONS>
