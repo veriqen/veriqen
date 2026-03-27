@@ -166,9 +166,24 @@ artifacts / release indexes as machine-readable maintenance inputs.
 `query release-index` exposes the canonical registry resource plus the currently loaded
 release-pair artifact references, so an AI maintainer can see what the registry contains
 before choosing a pair-specific path.
+It now also carries per-pair `compatibility_summary` and `action_mode_summary`, so the
+index itself already shows which transitions are review-heavy, fully automatic, or
+blocked before the maintainer drills into a specific release pair.
+That summary surface now also includes `entity_kind_summary`, `action_layer_summary`,
+`preservation_claim_summary`, and `validation_requirement_summary`, so maintainers can
+see whether a transition is mostly syntax churn, workspace policy work, source rewrites,
+or contract-oriented review before reading the full arrays.
 Release artifact validation now also rejects duplicate semantic-change / action /
 review-site ids plus dangling action or review-site entity references, so broken
 registry metadata fails early instead of leaking ambiguous state into maintainer queries.
+
+`migrate explain` / `entity-compatibility` responses now also surface the release
+artifact's `entity_kind`, `preservation_claim`, `preserved_invariants`,
+`new_obligations`, and validation details, so maintainers do not have to jump to the full
+impact summary just to recover the basic compatibility contract for one entity.
+Conversely, `query impact` now also carries those same release-contract fields, so the
+maintainer-facing impact path no longer drops basic migration semantics while adding pass,
+invariant, and unsafe-boundary context.
 
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,
@@ -188,6 +203,9 @@ Release gating now consumes that same performance machinery through release-pair
 artifacts. `query release-pair` exposes the saved `performance_baseline` and
 `performance_profile`, and `query release-gate` embeds the corresponding
 `performance_gate` result in the readiness decision.
+`query release-gate` now also carries the pair's `transition_summary`, so a maintainer
+evaluating one workspace can still see the release shape and migration burden without
+making a second `query release-pair` call first.
 
 Release artifacts now also carry explicit `validation.required_validations` lists. That
 means the release pair itself states which validation ids belong to its acceptance

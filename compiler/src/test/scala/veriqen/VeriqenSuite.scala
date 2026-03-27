@@ -439,6 +439,8 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"required_behavior_regression_details\""))
     assert(json.contains("\"validation_id\":\"workspace-migration-policy\""))
     assert(json.contains("\"performance_ready\":true"))
+    assert(json.contains(""""transition_summary":{"change_count":4,"action_count":3,"review_site_count":1"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
     assert(json.contains("\"performance_gate\":{"))
     assert(json.contains("\"kind\":\"performance-gate-report\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
@@ -456,6 +458,12 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""to_version":"$currentVersion""""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
+    assert(json.contains(""""summary":{"change_count":4,"action_count":3,"review_site_count":1"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
+    assert(json.contains(""""action_layer_summary":{"source":1,"surface_ast":0,"typed_core":0,"manifest":2,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":2,"proposed":0,"blocked":1}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":2,"contract_preservation":2,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":2,"manual_review":2,"package_graph_check":1}"""))
     assert(
       json.contains(
         "\"required_validations\":[\"compile-latency-check\",\"runtime-envelope-check\",\"typecheck\",\"workspace-migration-policy\"]"
@@ -481,7 +489,19 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(""""artifact_reference":"/veriqen/releases/0.0.9-dev--0.1.0-dev.json""""))
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""to_version":"$currentVersion""""))
+    assert(json.contains(""""compatibility_summary":{"transparent":0,"source_compatible":0,"auto_migratable":2,"review_migratable":1,"blocked":1}"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
+    assert(json.contains(""""action_layer_summary":{"source":1,"surface_ast":0,"typed_core":0,"manifest":2,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":2,"proposed":0,"blocked":1}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":2,"contract_preservation":2,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":2,"manual_review":2,"package_graph_check":1}"""))
     assert(json.contains(""""artifact_reference":"/veriqen/releases/0.1.0-dev--0.1.0-dev.json""""))
+    assert(json.contains(""""compatibility_summary":{"transparent":0,"source_compatible":0,"auto_migratable":0,"review_migratable":0,"blocked":0}"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":0,"workspace":0}"""))
+    assert(json.contains(""""action_layer_summary":{"source":0,"surface_ast":0,"typed_core":0,"manifest":0,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":0,"proposed":0,"blocked":0}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":0,"contract_preservation":0,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":0,"manual_review":0,"package_graph_check":0}"""))
   }
 
   test("release validate-artifact accepts a release transition file") {
@@ -1197,8 +1217,15 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"entity-compatibility\""))
+    assert(json.contains("\"entity_kind\":\"workspace\""))
     assert(json.contains("\"compatibility\":\"review-migratable\""))
+    assert(json.contains("\"preservation_claim\":\"contract-preservation\""))
+    assert(json.contains("\"preserved_invariants\":[\"migration review obligations remain explicit\"]"))
+    assert(json.contains("\"new_obligations\":[\"declare-migration-policy\"]"))
+    assert(json.contains("\"required_validation_ids\":[\"manual-review\",\"package-graph-check\"]"))
+    assert(json.contains("\"required_validation_details\""))
     assert(json.contains("\"requires_manual_review\":true"))
+    assert(json.contains("\"required_migrations\":{\"actions\":[],\"review_sites\":[{\"site_id\":\"review::workspace::migration-policy\""))
     assert(!json.contains("requires_behavior_regression"))
     assert(!json.contains("required_tests"))
     assert(!json.contains("required_benchmarks"))
@@ -1721,6 +1748,11 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"impact-summary\""))
     assert(json.contains("\"entity_id\":\"workspace::migration-policy\""))
+    assert(json.contains("\"entity_kind\":\"workspace\""))
+    assert(json.contains("\"migration_available\":true"))
+    assert(json.contains("\"preservation_claim\":\"contract-preservation\""))
+    assert(json.contains("\"preserved_invariants\":[\"migration review obligations remain explicit\"]"))
+    assert(json.contains("\"new_obligations\":[\"declare-migration-policy\"]"))
     assert(json.contains("migration.review-sites-explicit"))
     assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
     assert(json.contains("\"entity\":{\"schema_version\":\"1\",\"kind\":\"entity\""))
@@ -1746,10 +1778,12 @@ class VeriqenSuite extends munit.FunSuite:
           "--target",
           workspace.toString
         )
-      )
+    )
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"entity_id\":\"syntax::effect-clause-keyword\""))
+    assert(json.contains("\"entity_kind\":\"syntax\""))
+    assert(json.contains("\"preservation_claim\":\"syntactic-adaptation\""))
     assert(json.contains("\"resolution\":{\"kind\":\"source-rewrite\""))
     assert(json.contains(workspace.resolve("legacy_io.veri").toString))
     assert(json.contains(SourceMigration.RenameEffectKeywordActionId))

@@ -7,6 +7,61 @@ object ReleaseRegistry:
   val CanonicalIndexResource = "/veriqen/releases/index.json"
 
   private val currentVersion = MigrationCli.CurrentToolchainVersion
+  private val BootstrapEntityKinds = List("syntax", "workspace")
+  private val BootstrapValidationRequirementIds = List("typecheck", "manual-review", "package-graph-check")
+
+  private def summaryCountJson[A](keys: List[(String, A)], values: List[A]): Json =
+    Json.obj(keys.map { case (wireKey, value) =>
+      wireKey -> Json.num(values.count(_ == value))
+    }*)
+
+  private def compatibilitySummaryJson(changes: List[SemanticChange]): Json =
+    Json.obj(
+      "transparent" -> Json.num(changes.count(_.compatibility == CompatibilityClass.Transparent)),
+      "source_compatible" -> Json.num(changes.count(_.compatibility == CompatibilityClass.SourceCompatible)),
+      "auto_migratable" -> Json.num(changes.count(_.compatibility == CompatibilityClass.AutoMigratable)),
+      "review_migratable" -> Json.num(changes.count(_.compatibility == CompatibilityClass.ReviewMigratable)),
+      "blocked" -> Json.num(changes.count(_.compatibility == CompatibilityClass.Blocked))
+    )
+
+  private def actionModeSummaryJson(actions: List[ActionTemplate]): Json =
+    Json.obj(
+      "automatic" -> Json.num(actions.count(_.mode == ActionMode.Automatic)),
+      "proposed" -> Json.num(actions.count(_.mode == ActionMode.Proposed)),
+      "blocked" -> Json.num(actions.count(_.mode == ActionMode.Blocked))
+    )
+
+  private def entityKindSummaryJson(changes: List[SemanticChange]): Json =
+    summaryCountJson(BootstrapEntityKinds.map(kind => kind -> kind), changes.map(_.entityKind))
+
+  private def actionLayerSummaryJson(actions: List[ActionTemplate]): Json =
+    summaryCountJson(
+      List(
+        "source" -> MigrationLayer.Source,
+        "surface_ast" -> MigrationLayer.SurfaceAst,
+        "typed_core" -> MigrationLayer.TypedCore,
+        "manifest" -> MigrationLayer.Manifest,
+        "release_metadata" -> MigrationLayer.ReleaseMetadata
+      ),
+      actions.map(_.layer)
+    )
+
+  private def preservationClaimSummaryJson(changes: List[SemanticChange]): Json =
+    summaryCountJson(
+      List(
+        "syntactic_adaptation" -> PreservationClaim.SyntacticAdaptation,
+        "contract_preservation" -> PreservationClaim.ContractPreservation,
+        "behavioral_preservation" -> PreservationClaim.BehavioralPreservation,
+        "proof_backed_preservation" -> PreservationClaim.ProofBackedPreservation
+      ),
+      changes.map(_.preservationClaim)
+    )
+
+  private def validationRequirementSummaryJson(changes: List[SemanticChange]): Json =
+    summaryCountJson(
+      BootstrapValidationRequirementIds.map(validationId => validationId.replace('-', '_') -> validationId),
+      changes.flatMap(_.validationRequirements)
+    )
 
   def releaseIndex: Either[VeriqenError, Json] =
     indexDocument.map { index =>
@@ -23,6 +78,12 @@ object ReleaseRegistry:
             "change_count" -> Json.num(transition.changes.length),
             "action_count" -> Json.num(transition.actions.length),
             "review_site_count" -> Json.num(transition.reviewSites.length),
+            "compatibility_summary" -> compatibilitySummaryJson(transition.changes),
+            "entity_kind_summary" -> entityKindSummaryJson(transition.changes),
+            "action_layer_summary" -> actionLayerSummaryJson(transition.actions),
+            "action_mode_summary" -> actionModeSummaryJson(transition.actions),
+            "preservation_claim_summary" -> preservationClaimSummaryJson(transition.changes),
+            "validation_requirement_summary" -> validationRequirementSummaryJson(transition.changes),
             "required_validation_count" -> Json.num(transition.validation.requiredValidationIds.distinct.length),
             "required_test_count" -> Json.num(transition.validation.requiredTests.distinct.length),
             "required_benchmark_count" -> Json.num(transition.validation.requiredBenchmarks.distinct.length),
@@ -241,6 +302,24 @@ object ReleaseRegistry:
       reviewSites: List[ReviewSiteTemplate],
       validation: ValidationTemplate
   ):
+    def summaryJson: Json =
+      Json.obj(
+        "change_count" -> Json.num(changes.length),
+        "action_count" -> Json.num(actions.length),
+        "review_site_count" -> Json.num(reviewSites.length),
+        "compatibility_summary" -> compatibilitySummaryJson(changes),
+        "entity_kind_summary" -> entityKindSummaryJson(changes),
+        "action_layer_summary" -> actionLayerSummaryJson(actions),
+        "action_mode_summary" -> actionModeSummaryJson(actions),
+        "preservation_claim_summary" -> preservationClaimSummaryJson(changes),
+        "validation_requirement_summary" -> validationRequirementSummaryJson(changes),
+        "required_validation_count" -> Json.num(validation.requiredValidationIds.distinct.length),
+        "required_test_count" -> Json.num(validation.requiredTests.distinct.length),
+        "required_benchmark_count" -> Json.num(validation.requiredBenchmarks.distinct.length),
+        "required_behavior_regression_count" -> Json.num(validation.behaviorRegressions.distinct.length),
+        "requires_typecheck" -> Json.bool(validation.requiresTypecheck)
+      )
+
     def releaseTransitionJson(toolchainVersion: String): Json =
       Json.obj(
         "schema_version" -> Json.str("1"),
@@ -250,6 +329,7 @@ object ReleaseRegistry:
         "to_version" -> Json.str(toVersion),
         "performance_baseline" -> Json.str(performanceBaseline),
         "performance_profile" -> Json.str(performanceProfile),
+        "summary" -> summaryJson,
         "changes" -> Json.arr(changes.map(_.toJson)*),
         "actions" -> Json.arr(actions.map(_.toJson())*),
         "review_sites" -> Json.arr(reviewSites.map(_.toJson)*),
@@ -263,13 +343,7 @@ object ReleaseRegistry:
         "toolchain_version" -> Json.str(toolchainVersion),
         "from_version" -> Json.str(fromVersion),
         "to_version" -> Json.str(toVersion),
-        "compatibility_summary" -> Json.obj(
-          "transparent" -> Json.num(changes.count(_.compatibility == CompatibilityClass.Transparent)),
-          "source_compatible" -> Json.num(changes.count(_.compatibility == CompatibilityClass.SourceCompatible)),
-          "auto_migratable" -> Json.num(changes.count(_.compatibility == CompatibilityClass.AutoMigratable)),
-          "review_migratable" -> Json.num(changes.count(_.compatibility == CompatibilityClass.ReviewMigratable)),
-          "blocked" -> Json.num(changes.count(_.compatibility == CompatibilityClass.Blocked))
-        ),
+        "compatibility_summary" -> compatibilitySummaryJson(changes),
         "changes" -> Json.arr(changes.map(_.toJson)*)
       )
 
@@ -289,22 +363,41 @@ object ReleaseRegistry:
           )
         )
         .flatMap { change =>
+          val relatedActions = actions.filter(_.entityId == change.entityId)
+          val relatedReviewSites = reviewSites.filter(_.entityId == change.entityId)
           resolutionHint(change, targetPath).map { resolutionJson =>
+          val validationIds = change.validationRequirements.sorted
+          val validationDetails = MaintainerMetadata.validationsFor(validationIds)
           Json.obj(
             "schema_version" -> Json.str("1"),
             "kind" -> Json.str("entity-compatibility"),
             "toolchain_version" -> Json.str(toolchainVersion),
             "entity_id" -> Json.str(change.entityId),
+            "entity_kind" -> Json.str(change.entityKind),
             "from_version" -> Json.str(fromVersion),
             "to_version" -> Json.str(toVersion),
             "compatibility" -> Json.str(change.compatibility.wireValue),
             "summary" -> Json.str(change.summary),
             "migration_available" -> Json.bool(change.migrationAvailable),
             "replacement_entity_ids" -> Json.arr(change.replacementEntityIds.map(Json.str)*),
+            "preserved_invariants" -> Json.arr(change.preservedInvariants.map(Json.str)*),
+            "new_obligations" -> Json.arr(change.newObligations.map(Json.str)*),
             "rule_ids" -> Json.arr(change.ruleIds.map(Json.str)*),
+            "preservation_claim" -> Json.str(change.preservationClaim.wireValue),
             "validation" -> Json.obj(
+              "required_validation_ids" -> Json.arr(validationIds.map(Json.str)*),
+              "required_validation_details" -> Json.arr(validationDetails.map(_.toJson)*),
               "requires_typecheck" -> Json.bool(change.validationRequirements.contains("typecheck")),
               "requires_manual_review" -> Json.bool(change.validationRequirements.contains("manual-review"))
+            ),
+            "required_migrations" -> Json.obj(
+              "actions" -> Json.arr(relatedActions.map(action => Json.obj(
+                "action_id" -> Json.str(action.actionId),
+                "mode" -> Json.str(action.mode.wireValue),
+                "layer" -> Json.str(action.layer.wireValue),
+                "description" -> Json.str(action.description)
+              ))*),
+              "review_sites" -> Json.arr(relatedReviewSites.map(_.toJson)*)
             ),
             "resolution" -> resolutionJson,
             "notes" -> Json.arr(change.notes.map(Json.str)*)
@@ -494,6 +587,7 @@ object ReleaseRegistry:
           "to_version" -> Json.str(toVersion),
           "performance_baseline" -> Json.str(performanceBaseline),
           "performance_profile" -> Json.str(performanceProfile),
+          "transition_summary" -> summaryJson,
           "decision" -> Json.str(decision),
           "workspace" -> manifest.toInspectJson,
           "summary" -> Json.obj(
@@ -544,11 +638,18 @@ object ReleaseRegistry:
               "kind" -> Json.str("impact-summary"),
               "toolchain_version" -> Json.str(toolchainVersion),
               "entity_id" -> Json.str(entityId),
+              "entity_kind" -> Json.str(change.entityKind),
               "from_version" -> Json.str(fromVersion),
               "to_version" -> Json.str(toVersion),
               "entity" -> entityRecord.map(_.toJson).getOrElse(Json.nul),
               "compatibility" -> Json.str(change.compatibility.wireValue),
               "summary" -> Json.str(change.summary),
+              "migration_available" -> Json.bool(change.migrationAvailable),
+              "replacement_entity_ids" -> Json.arr(change.replacementEntityIds.map(Json.str)*),
+              "preserved_invariants" -> Json.arr(change.preservedInvariants.map(Json.str)*),
+              "new_obligations" -> Json.arr(change.newObligations.map(Json.str)*),
+              "rule_ids" -> Json.arr(change.ruleIds.map(Json.str)*),
+              "preservation_claim" -> Json.str(change.preservationClaim.wireValue),
               "affected_invariants" -> Json.arr(invariants.map(_.toJson)*),
               "related_passes" -> Json.arr(passes.map(_.toJson)*),
               "required_validations" -> Json.arr(change.validationRequirements.sorted.map(Json.str)*),
@@ -563,7 +664,8 @@ object ReleaseRegistry:
                 ))*),
                 "review_sites" -> Json.arr(relatedReviewSites.map(_.toJson)*)
               ),
-              "resolution" -> resolutionJson
+              "resolution" -> resolutionJson,
+              "notes" -> Json.arr(change.notes.map(Json.str)*)
             )
           }
         }
