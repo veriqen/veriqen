@@ -881,4 +881,13 @@ This repository inherits the general persona and memory guidance from
 - なので gate response に `transition_summary` を埋めて、対象 workspace の状態と
   release pair 側の shape summary を一つの query で見られるようにした。
 
+### 2026-03-27: validation output now speaks the same summary vocabulary
+
+- `query release-pair` だけ summary が厚くても、`release validate-artifact` と
+  `release validate-index` が別 shape だと maintainer loop の JSON surface が
+  ねじれてしまう。
+- なので validator output にも同じ `summary` object を載せて、
+  query path と validation path が同じ transition-shape vocabulary を
+  共有するようにした。
+
 </INSTRUCTIONS>

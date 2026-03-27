@@ -173,6 +173,9 @@ That summary surface now also includes `entity_kind_summary`, `action_layer_summ
 `preservation_claim_summary`, and `validation_requirement_summary`, so maintainers can
 see whether a transition is mostly syntax churn, workspace policy work, source rewrites,
 or contract-oriented review before reading the full arrays.
+`release validate-artifact` and `release validate-index` now emit that same summary
+vocabulary too, so validation output and query output can be compared without translating
+between different JSON shapes.
 Release artifact validation now also rejects duplicate semantic-change / action /
 review-site ids plus dangling action or review-site entity references, so broken
 registry metadata fails early instead of leaking ambiguous state into maintainer queries.
