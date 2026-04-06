@@ -307,6 +307,8 @@ object Parser:
 
     private def parsePrimary(): Either[VeriqenError, Expr] =
       current.kind match
+        case If =>
+          parseIfExpr()
         case Fn =>
           parseFnExpr()
         case IntLit =>
@@ -339,6 +341,18 @@ object Parser:
         case _ =>
           Left(unexpected("expression"))
 
+    private def parseIfExpr(): Either[VeriqenError, Expr] =
+      val start = expect(If)
+      for
+        condition <- parseExpr()
+        _ = skipSeparators()
+        thenBranch <- parseRequiredBlock("then branch")
+        _ = skipSeparators()
+        _ <- expectEither(Else, "else branch")
+        _ = skipSeparators()
+        elseBranch <- parseElseBranch()
+      yield IfExpr(condition, thenBranch, elseBranch, Span(start.span.start, elseBranch.span.end))
+
     private def parseFnExpr(): Either[VeriqenError, Expr] =
       val start = expect(Fn)
       for
@@ -350,6 +364,14 @@ object Parser:
         _ = skipSeparators()
         body <- parseBlock()
       yield FnExpr(params, returnType, effects, body, Span(start.span.start, body.span.end))
+
+    private def parseElseBranch(): Either[VeriqenError, Expr] =
+      if at(If) then parseIfExpr()
+      else parseRequiredBlock("else branch")
+
+    private def parseRequiredBlock(label: String): Either[VeriqenError, Expr] =
+      if at(LBrace) then parseBlock()
+      else Left(unexpected(label))
 
     private def parseBlock(): Either[VeriqenError, Expr] =
       val start = expect(LBrace)

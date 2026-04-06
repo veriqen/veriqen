@@ -125,6 +125,7 @@ final case class FnExpr(
 ) extends Expr
 final case class CallExpr(target: Expr, args: List[Expr], span: Span) extends Expr
 final case class BinaryExpr(op: String, left: Expr, right: Expr, span: Span) extends Expr
+final case class IfExpr(condition: Expr, thenBranch: Expr, elseBranch: Expr, span: Span) extends Expr
 final case class BlockExpr(statements: List[ValStmt], result: Expr, span: Span) extends Expr
 final case class MatchExpr(scrutinee: Expr, cases: List[MatchCase], span: Span) extends Expr
 
@@ -293,6 +294,25 @@ final case class TypedBinary(
       "op" -> Json.str(op),
       "left" -> left.toJson,
       "right" -> right.toJson,
+      "type" -> Json.str(tpe.render),
+      "effects" -> Json.arr(effects.toList.sorted.map(Json.str)*),
+      "span" -> span.toJson
+    )
+
+final case class TypedIf(
+    condition: TypedExpr,
+    thenBranch: TypedExpr,
+    elseBranch: TypedExpr,
+    tpe: Type,
+    effects: Set[String],
+    span: Span
+) extends TypedExpr:
+  def toJson: Json =
+    Json.obj(
+      "node" -> Json.str("if"),
+      "condition" -> condition.toJson,
+      "thenBranch" -> thenBranch.toJson,
+      "elseBranch" -> elseBranch.toJson,
       "type" -> Json.str(tpe.render),
       "effects" -> Json.arr(effects.toList.sorted.map(Json.str)*),
       "span" -> span.toJson

@@ -377,6 +377,8 @@ object Checker:
           inferCall(env, target, args, span, ctx)
         case BinaryExpr(op, left, right, span) =>
           inferBinary(env, op, left, right, span, ctx)
+        case IfExpr(condition, thenBranch, elseBranch, span) =>
+          inferIf(env, condition, thenBranch, elseBranch, span, ctx)
         case BlockExpr(statements, result, span) =>
           inferBlock(env, statements, result, span, ctx)
         case MatchExpr(scrutinee, cases, span) =>
@@ -621,6 +623,36 @@ object Checker:
             callees ++ inferredResult.callees
           )
         }
+
+    private def inferIf(
+        env: Env,
+        condition: Expr,
+        thenBranch: Expr,
+        elseBranch: Expr,
+        span: Span,
+        ctx: TypeContext
+    ): Either[VeriqenError, InferResult] =
+      for
+        conditionResult <- inferExpr(env, condition, ctx)
+        _ <- ctx.unify(conditionResult.expr.tpe, BoolType, condition.span)
+        thenResult <- inferExpr(env, thenBranch, ctx)
+        elseResult <- inferExpr(env, elseBranch, ctx)
+        _ <- ctx.unify(thenResult.expr.tpe, elseResult.expr.tpe, elseBranch.span)
+      yield
+        val resultType = ctx.applySubst(thenResult.expr.tpe)
+        val effects = conditionResult.effects ++ thenResult.effects ++ elseResult.effects
+        InferResult(
+          TypedIf(
+            normalizeExpr(conditionResult.expr, ctx),
+            normalizeExpr(thenResult.expr, ctx),
+            normalizeExpr(elseResult.expr, ctx),
+            resultType,
+            effects,
+            span
+          ),
+          effects,
+          conditionResult.callees ++ thenResult.callees ++ elseResult.callees
+        )
 
     private def inferMatch(
         env: Env,
@@ -1006,6 +1038,15 @@ object Checker:
           TypedCall(normalizeExpr(target, ctx), targetId, args.map(normalizeExpr(_, ctx)), ctx.applySubst(tpe), effects, span)
         case TypedBinary(op, left, right, tpe, effects, span) =>
           TypedBinary(op, normalizeExpr(left, ctx), normalizeExpr(right, ctx), ctx.applySubst(tpe), effects, span)
+        case TypedIf(condition, thenBranch, elseBranch, tpe, effects, span) =>
+          TypedIf(
+            normalizeExpr(condition, ctx),
+            normalizeExpr(thenBranch, ctx),
+            normalizeExpr(elseBranch, ctx),
+            ctx.applySubst(tpe),
+            effects,
+            span
+          )
         case TypedBlock(statements, result, tpe, effects, span) =>
           TypedBlock(
             statements.map(stmt => stmt.copy(tpe = ctx.applySubst(stmt.tpe), expr = normalizeExpr(stmt.expr, ctx))),

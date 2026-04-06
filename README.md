@@ -91,6 +91,7 @@ Run commands through the repository-local launcher:
 ./veriqen run examples/io_main.veri
 ./veriqen run examples/string_io.veri
 ./veriqen run examples/closure_capture.veri
+./veriqen run examples/if_main.veri
 ./veriqen run examples/use_main.veri
 ./veriqen run examples/use_option_main.veri
 ./veriqen inspect examples/use_option_main.veri --stage modules --format json
@@ -158,6 +159,7 @@ legacy `effect [` clauses can be migrated to canonical `effects [` clauses, and 
 Language-core note: maintenance substrate work is not the whole project. The bootstrap
 implementation now also ratchets the actual language core forward through canonical
 `fn`-based declarations, `String` literals plus `String` concatenation / `printString`,
+brace-first `if / else` expressions,
 first-class `fn` literals with lexical closure capture, static match exhaustiveness
 checks for `Bool`, `Unit`, and enum constructor coverage, basic unreachable match-case
 rejection for catch-all, duplicate `Int` literals, and irrefutably covered branches,
