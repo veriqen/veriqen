@@ -3,7 +3,7 @@ package veriqen
 import java.nio.file.{Files, Path}
 
 object MigrationCli:
-  val CurrentToolchainVersion = "0.1.0-dev"
+  val CurrentToolchainVersion = "0.2.0-dev"
   private val SupportedSchemaVersion = "1"
 
   def dispatch(args: List[String]): Option[Either[VeriqenError, Json]] =

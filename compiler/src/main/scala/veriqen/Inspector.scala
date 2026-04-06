@@ -2,12 +2,18 @@ package veriqen
 
 object Inspector:
   def inspectWorkspace(targetPath: java.nio.file.Path): Either[VeriqenError, Json] =
-    WorkspaceManifest.loadForTarget(targetPath).map { manifest =>
+    WorkspaceManifest.loadForTarget(targetPath).flatMap { manifest =>
+      val effectiveTargetVersion = manifest.toolchainVersion.getOrElse(MigrationCli.CurrentToolchainVersion)
+      PackageManifest.graphStatus(targetPath, effectiveTargetVersion, manifest).map { packageGraph =>
       Json.obj(
         "status" -> Json.str("ok"),
         "stage" -> Json.str("workspace"),
-        "data" -> manifest.toInspectJson
+        "data" -> Json.obj(
+          "workspace" -> manifest.toInspectJson,
+          "package_graph" -> packageGraph.toJson
+        )
       )
+      }
     }
 
   def inspectAst(module: Module): Json =
@@ -223,19 +229,20 @@ object Inspector:
   private def patternToJson(pattern: Pattern): Json =
     pattern match
       case WildcardPattern(span) =>
-        Json.obj("node" -> Json.str("wildcard"), "span" -> span.toJson)
+        Json.obj("node" -> Json.str("wildcard"), "render" -> Json.str(pattern.render), "span" -> span.toJson)
       case NamePattern(name, span) =>
-        Json.obj("node" -> Json.str("name"), "name" -> Json.str(name), "span" -> span.toJson)
+        Json.obj("node" -> Json.str("name"), "name" -> Json.str(name), "render" -> Json.str(pattern.render), "span" -> span.toJson)
       case IntPattern(value, span) =>
-        Json.obj("node" -> Json.str("int"), "value" -> Json.num(value), "span" -> span.toJson)
+        Json.obj("node" -> Json.str("int"), "value" -> Json.num(value), "render" -> Json.str(pattern.render), "span" -> span.toJson)
       case BoolPattern(value, span) =>
-        Json.obj("node" -> Json.str("bool"), "value" -> Json.bool(value), "span" -> span.toJson)
+        Json.obj("node" -> Json.str("bool"), "value" -> Json.bool(value), "render" -> Json.str(pattern.render), "span" -> span.toJson)
       case UnitPattern(span) =>
-        Json.obj("node" -> Json.str("unit"), "span" -> span.toJson)
+        Json.obj("node" -> Json.str("unit"), "render" -> Json.str(pattern.render), "span" -> span.toJson)
       case ConstructorPattern(name, args, span) =>
         Json.obj(
           "node" -> Json.str("constructor"),
           "name" -> Json.str(name),
+          "render" -> Json.str(pattern.render),
           "args" -> Json.arr(args.map(patternToJson)*),
           "span" -> span.toJson
         )

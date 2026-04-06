@@ -10,7 +10,8 @@
     "suite_id",
     "toolchain_version",
     "profile",
-    "default_native_policy",
+    "backend_kind",
+    "backend_policy",
     "baseline_path",
     "comparisons",
     "summary"
@@ -21,7 +22,8 @@
     "suite_id": { "type": "string" },
     "toolchain_version": { "type": "string" },
     "profile": { "type": "string" },
-    "default_native_policy": { "type": "string" },
+    "backend_kind": { "type": "string" },
+    "backend_policy": { "type": "string" },
     "baseline_path": { "type": "string" },
     "comparisons": {
       "type": "array",

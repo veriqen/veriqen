@@ -3,7 +3,8 @@ package veriqen
 import java.nio.file.Path
 
 object ReleaseRegistry:
-  val BootstrapSeedVersion = "0.0.9-dev"
+  val BootstrapSeedVersion = "0.1.0-dev"
+  val InitialBootstrapSeedVersion = "0.0.9-dev"
   val CanonicalIndexResource = "/veriqen/releases/index.json"
 
   private val currentVersion = MigrationCli.CurrentToolchainVersion
@@ -447,12 +448,13 @@ object ReleaseRegistry:
           yield items :+ status
         }
         automaticSatisfaction <- automaticActionSatisfaction(targetPath, manifest)
+        packageGraph <- PackageManifest.graphStatus(targetPath, toVersion, manifest)
       yield
         val reviewStatuses = reviewSites.map(site => reviewSiteStatusJson(targetPath, site, manifest))
         val pendingAutomatic = automaticSatisfaction.count(!_._2)
-        val pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
-        val pendingReview = reviewSites.count(site => !manifest.reviewSiteSatisfied(site.siteId))
-        val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
+        val pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manualActionSatisfied(action, manifest))
+        val pendingReview = reviewSites.count(site => !reviewSiteSatisfied(site, manifest))
+        val packageGraphReady = validation.packageGraphChecks.forall(packageGraphCheckSatisfied(_, manifest))
 
         Json.obj(
           "schema_version" -> Json.str("1"),
@@ -470,11 +472,15 @@ object ReleaseRegistry:
             "review_sites_total" -> Json.num(reviewSites.size),
             "review_sites_pending" -> Json.num(pendingReview),
             "package_graph_ready" -> Json.bool(packageGraphReady),
+            "package_dependencies_total" -> Json.num(packageGraph.dependencies.length),
+            "package_dependencies_staged" -> Json.num(packageGraph.stagedDependencies.length),
+            "package_dependencies_blocking" -> Json.num(packageGraph.blockingDependencies.length),
             "ready_for_strict_validation" -> Json.bool(pendingManual == 0 && pendingReview == 0 && packageGraphReady)
           ),
           "actions" -> Json.arr(actionStatuses*),
           "review_sites" -> Json.arr(reviewStatuses*),
-          "validation" -> validationStatusJson(manifest, pendingReview, pendingManual)
+          "package_graph" -> packageGraph.toJson,
+          "validation" -> validationStatusJson(manifest, pendingReview, pendingManual, packageGraph, packageGraphReady)
         )
 
     def releaseGateJson(
@@ -484,6 +490,7 @@ object ReleaseRegistry:
     ): Either[VeriqenError, Json] =
       for
         automaticSatisfaction <- automaticActionSatisfaction(targetPath, manifest)
+        packageGraph <- PackageManifest.graphStatus(targetPath, toVersion, manifest)
         performanceGate <- PerformanceBenchmark.releaseGate(
           performanceBaseline,
           performanceProfile,
@@ -499,17 +506,18 @@ object ReleaseRegistry:
         validationStatuses <- evaluateValidationStatuses(
           targetPath = targetPath,
           manifest = manifest,
-          pendingReview = reviewSites.count(site => !manifest.reviewSiteSatisfied(site.siteId)),
-          pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId)),
-          packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied),
+          pendingReview = reviewSites.count(site => !reviewSiteSatisfied(site, manifest)),
+          pendingManual = actions.count(action => action.mode != ActionMode.Automatic && !manualActionSatisfied(action, manifest)),
+          packageGraphReady = validation.packageGraphChecks.forall(packageGraphCheckSatisfied(_, manifest)),
+          packageGraphStatus = packageGraph,
           performanceGate = performanceGate,
           validationDetails = validationDetails
         )
       yield
         val pendingAutomatic = automaticSatisfaction.filter(!_._2).map(_._1)
-        val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manifest.manualActionSatisfied(action.actionId))
-        val pendingReview = reviewSites.filter(site => !manifest.reviewSiteSatisfied(site.siteId))
-        val packageGraphReady = validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)
+        val pendingManual = actions.filter(action => action.mode != ActionMode.Automatic && !manualActionSatisfied(action, manifest))
+        val pendingReview = reviewSites.filter(site => !reviewSiteSatisfied(site, manifest))
+        val packageGraphReady = validation.packageGraphChecks.forall(packageGraphCheckSatisfied(_, manifest))
         val performanceReady = performanceGate.passed
         val validationIds = validation.requiredValidationIds.distinct.sorted
         val failedValidationStatuses = validationStatuses.filter(_.status == "failed")
@@ -553,7 +561,8 @@ object ReleaseRegistry:
               "entity_id" -> Json.str(site.entityId),
               "reason" -> Json.str(site.reason)
             )
-          } ++ (if packageGraphReady then Nil
+          } ++ packageGraph.blockingDependencies.map(_.toBlockerJson)
+            ++ (if packageGraphReady then Nil
                 else
                   List(
                     Json.obj(
@@ -595,9 +604,13 @@ object ReleaseRegistry:
             "manual_actions_pending" -> Json.num(pendingManual.size),
             "review_sites_pending" -> Json.num(pendingReview.size),
             "package_graph_ready" -> Json.bool(packageGraphReady),
+            "package_dependencies_total" -> Json.num(packageGraph.dependencies.length),
+            "package_dependencies_staged" -> Json.num(packageGraph.stagedDependencies.length),
+            "package_dependencies_blocking" -> Json.num(packageGraph.blockingDependencies.length),
             "performance_ready" -> Json.bool(performanceReady)
           ),
           "blockers" -> Json.arr(blockers*),
+          "package_graph" -> packageGraph.toJson,
           "performance_gate" -> performanceGate.json,
           "required_validations" -> Json.arr(validationIds.map(Json.str)*),
           "test_statuses" -> Json.arr(testStatuses.map(_.toJson)*),
@@ -696,31 +709,10 @@ object ReleaseRegistry:
         action: ActionTemplate,
         manifest: WorkspaceManifest.State
     ): Either[VeriqenError, Boolean] =
-      action.actionId match
-        case "action::workspace::set-toolchain-version" =>
-          Right(manifest.automaticActionSatisfied(action.actionId, toVersion))
-        case SourceMigration.RenameEffectKeywordActionId =>
-          SourceMigration.legacyEffectKeywordFiles(targetPath).map(_.isEmpty)
-        case other =>
-          Left(
-            VeriqenError(
-              "migration.unknown-automatic-action",
-              ErrorCategory.Migration,
-              s"Unknown automatic migration action '$other'",
-              None
-            )
-          )
+      MigrationRuntime.actionHandler(action.actionId).flatMap(_.isSatisfied(targetPath, toVersion, manifest))
 
     private def actionFiles(targetPath: Path, action: ActionTemplate): Either[VeriqenError, List[String]] =
-      action.actionId match
-        case SourceMigration.RenameEffectKeywordActionId =>
-          SourceMigration.legacyEffectKeywordFiles(targetPath).map(_.map(_.toString))
-        case _ =>
-          action.layer match
-            case MigrationLayer.Manifest =>
-              Right(List(WorkspaceManifest.manifestPathForTarget(targetPath).toString))
-            case _ =>
-              Right(Nil)
+      MigrationRuntime.actionHandler(action.actionId).flatMap(_.files(targetPath))
 
     private def actionStatusJson(
         targetPath: Path,
@@ -738,16 +730,10 @@ object ReleaseRegistry:
             case ActionMode.Automatic =>
               if automaticSatisfied then "applied" else "pending-auto"
             case _ =>
-              if manifest.manualActionSatisfied(action.actionId) then "resolved" else "pending-manual"
+              if manualActionSatisfied(action, manifest) then "resolved" else "pending-manual"
 
         val resolution =
-          action.layer match
-            case MigrationLayer.Manifest =>
-              WorkspaceManifest.resolutionHint(action.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
-            case MigrationLayer.Source =>
-              SourceMigration.resolutionHint(action.entityId, Some(targetPath)).getOrElse(Json.nul)
-            case _ =>
-              Json.nul
+          MigrationRuntime.actionHandler(action.actionId).flatMap(_.resolutionHint(toVersion, Some(targetPath))).getOrElse(Json.nul)
 
         Json.obj(
           "action_id" -> Json.str(action.actionId),
@@ -763,12 +749,12 @@ object ReleaseRegistry:
 
     private def reviewSiteStatusJson(targetPath: Path, site: ReviewSiteTemplate, manifest: WorkspaceManifest.State): Json =
       val resolution =
-        WorkspaceManifest.resolutionHint(site.entityId, toVersion, Some(targetPath)).getOrElse(Json.nul)
+        MigrationRuntime.reviewSiteHandler(site.siteId).flatMap(_.resolutionHint(toVersion, Some(targetPath))).getOrElse(Json.nul)
 
       Json.obj(
         "site_id" -> Json.str(site.siteId),
         "entity_id" -> Json.str(site.entityId),
-        "status" -> Json.str(if manifest.reviewSiteSatisfied(site.siteId) then "resolved" else "pending-review"),
+        "status" -> Json.str(if reviewSiteSatisfied(site, manifest) then "resolved" else "pending-review"),
         "reason" -> Json.str(site.reason),
         "candidates" -> Json.arr(site.candidates.map(Json.str)*),
         "notes" -> Json.arr(site.notes.map(Json.str)*),
@@ -778,7 +764,9 @@ object ReleaseRegistry:
     private def validationStatusJson(
         manifest: WorkspaceManifest.State,
         pendingReview: Int,
-        pendingManual: Int
+        pendingManual: Int,
+        packageGraphStatus: PackageManifest.GraphStatus,
+        packageGraphReady: Boolean
     ): Json =
       Json.obj(
         "required_validations" -> Json.arr(validation.requiredValidationIds.map(Json.str)*),
@@ -787,7 +775,10 @@ object ReleaseRegistry:
         "required_benchmarks" -> Json.arr(validation.requiredBenchmarks.map(Json.str)*),
         "behavior_regressions" -> Json.arr(validation.behaviorRegressions.map(Json.str)*),
         "package_graph_checks" -> Json.arr(validation.packageGraphChecks.map(Json.str)*),
-        "package_graph_ready" -> Json.bool(validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied)),
+        "package_graph_ready" -> Json.bool(packageGraphReady),
+        "package_dependencies_total" -> Json.num(packageGraphStatus.dependencies.length),
+        "package_dependencies_staged" -> Json.num(packageGraphStatus.stagedDependencies.length),
+        "package_dependencies_blocking" -> Json.num(packageGraphStatus.blockingDependencies.length),
         "pending_review_sites" -> Json.num(pendingReview),
         "pending_manual_actions" -> Json.num(pendingManual)
       )
@@ -801,6 +792,7 @@ object ReleaseRegistry:
         pendingReview: Int,
         pendingManual: Int,
         packageGraphReady: Boolean,
+        packageGraphStatus: PackageManifest.GraphStatus,
         performanceGate: PerformanceBenchmark.GateResult,
         validationDetails: List[MaintainerMetadata.ValidationRecord]
     ): Either[VeriqenError, List[ValidationStatus]] =
@@ -813,6 +805,7 @@ object ReleaseRegistry:
             pendingReview,
             pendingManual,
             packageGraphReady,
+            packageGraphStatus,
             performanceGate,
             record
           )
@@ -825,6 +818,7 @@ object ReleaseRegistry:
         pendingReview: Int,
         pendingManual: Int,
         packageGraphReady: Boolean,
+        packageGraphStatus: PackageManifest.GraphStatus,
         performanceGate: PerformanceBenchmark.GateResult,
         record: MaintainerMetadata.ValidationRecord
     ): Either[VeriqenError, ValidationStatus] =
@@ -834,17 +828,19 @@ object ReleaseRegistry:
             ValidationStatus(record.id, record.validationKind, result.status, result.reason, result.detail)
           }
         case "workspace-migration-policy" =>
+          val policySatisfied = WorkspaceManifest.entitySatisfied(manifest, "workspace::migration-policy", toVersion).getOrElse(false)
           Right(
             ValidationStatus(
               record.id,
               record.validationKind,
-              if manifest.packageGraphCheckSatisfied("workspace-migration-policy") then "passed" else "pending",
-              if manifest.packageGraphCheckSatisfied("workspace-migration-policy") then
-                "Workspace migration policy is declared."
-              else "Workspace migration policy is not declared yet.",
+              if packageGraphCheckSatisfied("workspace-migration-policy", manifest) then "passed" else "pending",
+              if !policySatisfied then "Workspace migration policy is not declared yet."
+              else if packageGraphStatus.ready then "Workspace migration policy and dependency graph are acceptable for the target release."
+              else "Workspace migration policy is declared, but dependency upgrades are still pending for the target release.",
               Json.obj(
                 "workspace_root" -> Json.str(manifest.rootPath.toString),
-                "manifest_path" -> Json.str(manifest.manifestPath.toString)
+                "manifest_path" -> Json.str(manifest.manifestPath.toString),
+                "package_graph" -> packageGraphStatus.toJson
               )
             )
           )
@@ -855,8 +851,13 @@ object ReleaseRegistry:
               record.validationKind,
               if packageGraphReady then "passed" else "pending",
               if packageGraphReady then "Package-graph policy checks are satisfied."
+              else if packageGraphStatus.blockingDependencies.nonEmpty then
+                "Package dependency graph still has unresolved dependency upgrades."
               else "Package-graph policy checks are still pending workspace policy resolution.",
-              Json.obj("workspace_root" -> Json.str(manifest.rootPath.toString))
+              Json.obj(
+                "workspace_root" -> Json.str(manifest.rootPath.toString),
+                "package_graph" -> packageGraphStatus.toJson
+              )
             )
           )
         case "manual-review" =>
@@ -940,11 +941,18 @@ object ReleaseRegistry:
         case "compile-latency-check" => "toolchain::compile-latency-budget"
         case "runtime-envelope-check" => "runtime::execution-envelope"
         case "workspace-migration-policy" => "workspace::migration-policy"
-        case "package-graph-check" => "workspace::migration-policy"
+        case "package-graph-check" => "package::dependency-graph"
         case "manual-review" => "boundary::maintainer-policy-handoff"
         case other => s"validation::$other"
 
     private def resolutionHint(change: SemanticChange, targetPath: Option[Path]): Either[VeriqenError, Json] =
-      if change.entityKind == "workspace" then WorkspaceManifest.resolutionHint(change.entityId, toVersion, targetPath)
-      else if change.entityId == SourceMigration.LegacyEffectKeywordEntityId then SourceMigration.resolutionHint(change.entityId, targetPath)
-      else Right(Json.nul)
+      MigrationRuntime.changeResolutionHint(change.entityId, toVersion, targetPath)
+
+    private def manualActionSatisfied(action: ActionTemplate, manifest: WorkspaceManifest.State): Boolean =
+      MigrationRuntime.actionHandler(action.actionId).flatMap(_.isSatisfied(manifest.rootPath, toVersion, manifest)).getOrElse(false)
+
+    private def reviewSiteSatisfied(site: ReviewSiteTemplate, manifest: WorkspaceManifest.State): Boolean =
+      MigrationRuntime.reviewSiteHandler(site.siteId).map(_.isSatisfied(toVersion, manifest)).getOrElse(false)
+
+    private def packageGraphCheckSatisfied(validationId: String, manifest: WorkspaceManifest.State): Boolean =
+      MigrationRuntime.packageGraphCheckHandler(validationId).map(_.isSatisfied(toVersion, manifest)).getOrElse(false)

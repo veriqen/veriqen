@@ -13,6 +13,8 @@ object QueryCli:
         Some(releasePair(rest))
       case "query" :: "release-gate" :: targetPath :: rest =>
         Some(releaseGate(targetPath, rest))
+      case "query" :: "package" :: targetPath :: rest =>
+        Some(packageStatus(targetPath, rest))
       case "query" :: "entity" :: entityId :: rest =>
         Some(entity(entityId, rest))
       case "query" :: "pass-contract" :: passId :: rest =>
@@ -43,6 +45,14 @@ object QueryCli:
       targetPath <- resolveExistingPath(target)
       gate <- ReleaseRegistry.releaseGate(targetPath, fromVersion, toVersion)
     yield gate
+
+  private def packageStatus(target: String, args: List[String]): Either[VeriqenError, Json] =
+    for
+      options <- parseOptions(args, Set("--format", "--schema-version"))
+      _ <- validateCommonOptions(options)
+      targetPath <- resolveExistingPath(target)
+      status <- PackageManifest.statusJson(targetPath)
+    yield status
 
   private def releasePair(args: List[String]): Either[VeriqenError, Json] =
     for

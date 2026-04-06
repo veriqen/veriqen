@@ -39,7 +39,8 @@ object BenchmarkCli:
 object PerformanceBenchmark:
   private val SuiteId = "bootstrap-performance-v0"
   private val Profile = "bootstrap-interpreter"
-  private val DefaultNativePolicy = "fast-first-minimal-optimization"
+  private val BackendKind = "interpreter"
+  private val BackendPolicy = "interpreter-first-maintenance"
   private val Iterations = 3
   private val RepoRoot = Path.of(sys.props("user.dir")).toAbsolutePath.normalize
   private val SupportedSchemaVersion = "1"
@@ -75,7 +76,8 @@ object PerformanceBenchmark:
       suiteId: String,
       toolchainVersion: String,
       profile: String,
-      defaultNativePolicy: String,
+      backendKind: String,
+      backendPolicy: String,
       notes: List[String],
       workloads: List[Measurement]
   ):
@@ -88,7 +90,8 @@ object PerformanceBenchmark:
         "suite_id" -> Json.str(suiteId),
         "toolchain_version" -> Json.str(toolchainVersion),
         "profile" -> Json.str(profile),
-        "default_native_policy" -> Json.str(defaultNativePolicy),
+        "backend_kind" -> Json.str(backendKind),
+        "backend_policy" -> Json.str(backendPolicy),
         "notes" -> Json.arr(notes.map(Json.str)*),
         "workloads" -> Json.arr(workloads.map(_.toJson)*),
         "summary" -> Json.obj(
@@ -161,7 +164,8 @@ object PerformanceBenchmark:
         "baseline_path" -> Json.str(baselineResource),
         "suite_id" -> Json.str(report.suiteId),
         "profile" -> Json.str(report.profile),
-        "default_native_policy" -> Json.str(report.defaultNativePolicy),
+        "backend_kind" -> Json.str(report.backendKind),
+        "backend_policy" -> Json.str(report.backendPolicy),
         "workload_count" -> Json.num(report.workloads.length)
       )
     }
@@ -212,10 +216,11 @@ object PerformanceBenchmark:
         suiteId = SuiteId,
         toolchainVersion = MigrationCli.CurrentToolchainVersion,
         profile = Profile,
-        defaultNativePolicy = DefaultNativePolicy,
+        backendKind = BackendKind,
+        backendPolicy = BackendPolicy,
         notes = List(
           "bootstrap interpreter baseline; native backend pending",
-          "default native policy remains fast-first with heavier optimization opt-in"
+          "native-backend targets remain future policy, not current benchmark guarantees"
         ),
         workloads = measurements
       )
@@ -294,7 +299,8 @@ object PerformanceBenchmark:
       "suite_id" -> Json.str(current.suiteId),
       "toolchain_version" -> Json.str(current.toolchainVersion),
       "profile" -> Json.str(current.profile),
-      "default_native_policy" -> Json.str(current.defaultNativePolicy),
+      "backend_kind" -> Json.str(current.backendKind),
+      "backend_policy" -> Json.str(current.backendPolicy),
       "baseline_path" -> Json.str(absoluteBaseline.toString),
       "comparisons" -> Json.arr(comparisons.map(_.toJson)*),
       "summary" -> Json.obj(
@@ -340,6 +346,8 @@ object PerformanceBenchmark:
       "kind" -> Json.str("performance-gate-report"),
       "suite_id" -> Json.str(current.suiteId),
       "toolchain_version" -> Json.str(current.toolchainVersion),
+      "backend_kind" -> Json.str(current.backendKind),
+      "backend_policy" -> Json.str(current.backendPolicy),
       "profile" -> Json.str(profile.id),
       "baseline_path" -> Json.str(baselineLabel),
       "active_validation_ids" -> Json.arr(activeValidationIds.map(Json.str)*),
@@ -407,11 +415,12 @@ object PerformanceBenchmark:
       suiteId <- stringField(root, "suite_id")
       toolchainVersion <- stringField(root, "toolchain_version")
       profile <- stringField(root, "profile")
-      defaultNativePolicy <- stringField(root, "default_native_policy")
+      backendKind <- stringField(root, "backend_kind")
+      backendPolicy <- stringField(root, "backend_policy")
       notes <- stringArrayField(root, "notes")
       workloadValues <- arrayField(root, "workloads")
       measurements <- sequence(workloadValues.map(parseMeasurement))
-    yield Report(suiteId, toolchainVersion, profile, defaultNativePolicy, notes, measurements)
+    yield Report(suiteId, toolchainVersion, profile, backendKind, backendPolicy, notes, measurements)
 
   private def parseMeasurement(json: Json): Either[VeriqenError, Measurement] =
     for

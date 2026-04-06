@@ -87,13 +87,26 @@ final case class MatchCase(pattern: Pattern, body: Expr, span: Span)
 
 sealed trait Pattern:
   def span: Span
+  def render: String
 
-final case class WildcardPattern(span: Span) extends Pattern
-final case class NamePattern(name: String, span: Span) extends Pattern
-final case class IntPattern(value: Int, span: Span) extends Pattern
-final case class BoolPattern(value: Boolean, span: Span) extends Pattern
-final case class UnitPattern(span: Span) extends Pattern
-final case class ConstructorPattern(name: String, args: List[Pattern], span: Span) extends Pattern
+final case class WildcardPattern(span: Span) extends Pattern:
+  def render: String = "_"
+
+final case class NamePattern(name: String, span: Span) extends Pattern:
+  def render: String = name
+
+final case class IntPattern(value: Int, span: Span) extends Pattern:
+  def render: String = value.toString
+
+final case class BoolPattern(value: Boolean, span: Span) extends Pattern:
+  def render: String = if value then "true" else "false"
+
+final case class UnitPattern(span: Span) extends Pattern:
+  def render: String = "()"
+
+final case class ConstructorPattern(name: String, args: List[Pattern], span: Span) extends Pattern:
+  def render: String =
+    if args.isEmpty then name else s"$name(${args.map(_.render).mkString(", ")})"
 
 sealed trait Expr:
   def span: Span
@@ -338,13 +351,16 @@ final case class TypedMatchCase(pattern: TypedPattern, body: TypedExpr, span: Sp
 
 sealed trait TypedPattern:
   def toJson: Json
+  def render: String
 
 final case class TypedWildcardPattern(tpe: Type) extends TypedPattern:
   def toJson: Json = Json.obj("node" -> Json.str("wildcard"), "type" -> Json.str(tpe.render))
+  def render: String = "_"
 
 final case class TypedNamePattern(name: String, tpe: Type) extends TypedPattern:
   def toJson: Json =
     Json.obj("node" -> Json.str("name"), "name" -> Json.str(name), "type" -> Json.str(tpe.render))
+  def render: String = name
 
 final case class TypedLiteralPattern(kind: String, value: String, tpe: Type) extends TypedPattern:
   def toJson: Json =
@@ -353,6 +369,7 @@ final case class TypedLiteralPattern(kind: String, value: String, tpe: Type) ext
       "value" -> Json.str(value),
       "type" -> Json.str(tpe.render)
     )
+  def render: String = value
 
 final case class TypedConstructorPattern(name: String, args: List[TypedPattern], tpe: Type) extends TypedPattern:
   def toJson: Json =
@@ -362,6 +379,8 @@ final case class TypedConstructorPattern(name: String, args: List[TypedPattern],
       "args" -> Json.arr(args.map(_.toJson)*),
       "type" -> Json.str(tpe.render)
     )
+  def render: String =
+    if args.isEmpty then name else s"$name(${args.map(_.render).mkString(", ")})"
 
 final case class Entity(kind: String, name: String, id: String, module: String, summary: String, effects: Set[String]):
   def toJson: Json =

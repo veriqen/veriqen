@@ -16,7 +16,7 @@
         "syntax::effects-clause-keyword"
       ],
       "preserved_invariants": [
-        "effect clauses remain explicit in surface signatures"
+        "parse.effect-clause-keyword-canonical"
       ],
       "new_obligations": [],
       "rule_ids": [
@@ -38,7 +38,7 @@
       "migration_available": true,
       "replacement_entity_ids": [],
       "preserved_invariants": [
-        "builds remain tied to an explicit toolchain release"
+        "migration.plan-assumptions-replay-safe"
       ],
       "new_obligations": [
         "declare-toolchain-version"
@@ -62,7 +62,7 @@
       "migration_available": true,
       "replacement_entity_ids": [],
       "preserved_invariants": [
-        "migration review obligations remain explicit"
+        "migration.review-sites-explicit"
       ],
       "new_obligations": [
         "declare-migration-policy"
