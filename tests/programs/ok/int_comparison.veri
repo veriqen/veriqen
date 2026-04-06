@@ -1,0 +1,9 @@
+fn main(): Int {
+  if 1 < 2 {
+    if 2 <= 2 {
+      if 3 > 2 {
+        if 3 >= 3 { 42 } else { 0 }
+      } else { 0 }
+    } else { 0 }
+  } else { 0 }
+}

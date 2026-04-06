@@ -283,6 +283,10 @@ object Interpreter:
         case ("+", StringValue(l), StringValue(r)) => Right(StringValue(l + r))
         case ("-", IntValue(l), IntValue(r)) => Right(IntValue(l - r))
         case ("*", IntValue(l), IntValue(r)) => Right(IntValue(l * r))
+        case ("<", IntValue(l), IntValue(r)) => Right(BoolValue(l < r))
+        case ("<=", IntValue(l), IntValue(r)) => Right(BoolValue(l <= r))
+        case (">", IntValue(l), IntValue(r)) => Right(BoolValue(l > r))
+        case (">=", IntValue(l), IntValue(r)) => Right(BoolValue(l >= r))
         case ("==", l, r) => Right(BoolValue(valuesEqual(l, r)))
         case _ =>
           Left(
