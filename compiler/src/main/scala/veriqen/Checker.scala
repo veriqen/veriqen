@@ -654,6 +654,19 @@ object Checker:
         callees: Set[String]
     )
 
+    private sealed trait GroundValue:
+      def render: String
+
+    private final case class GroundBool(value: Boolean) extends GroundValue:
+      def render: String = if value then "true" else "false"
+
+    private case object GroundUnit extends GroundValue:
+      def render: String = "()"
+
+    private final case class GroundConstructor(name: String, args: List[GroundValue]) extends GroundValue:
+      def render: String =
+        if args.isEmpty then name else s"$name(${args.map(_.render).mkString(", ")})"
+
     private def inferMatchCases(
         env: Env,
         scrutinee: InferResult,
@@ -751,60 +764,34 @@ object Checker:
         priorPatterns: List[TypedPattern],
         currentPattern: TypedPattern
     ): Boolean =
-      if priorPatterns.exists(isTopLevelCatchAllPattern) then true
-      else
-        scrutineeType match
-          case BoolType =>
-            currentPattern match
-              case _: TypedWildcardPattern | _: TypedNamePattern =>
-                boolCoverage(priorPatterns).size == 2
-              case TypedLiteralPattern("bool", value, _) =>
-                boolCoverage(priorPatterns).contains(value)
+      finiteValues(scrutineeType) match
+        case Some(values) =>
+          val coveredByCurrent = values.filter(value => patternMatchesValue(currentPattern, value))
+          coveredByCurrent.nonEmpty && coveredByCurrent.forall(value => priorPatterns.exists(patternMatchesValue(_, value)))
+        case None =>
+          if priorPatterns.exists(isTopLevelCatchAllPattern) then true
+          else
+            scrutineeType match
+              case IntType =>
+                currentPattern match
+                  case TypedLiteralPattern("int", value, _) =>
+                    intCoverage(priorPatterns).contains(value)
+                  case _ =>
+                    false
+              case NamedType(enumName, _) =>
+                val fullyCoveredConstructors = enumCoverage(priorPatterns)
+                currentPattern match
+                  case _: TypedWildcardPattern | _: TypedNamePattern =>
+                    signatures.enums.get(enumName).exists(info => info.cases.keySet.subsetOf(fullyCoveredConstructors))
+                  case TypedConstructorPattern(name, _, _) =>
+                    fullyCoveredConstructors.contains(name)
+                  case _ =>
+                    false
               case _ =>
                 false
-          case IntType =>
-            currentPattern match
-              case TypedLiteralPattern("int", value, _) =>
-                intCoverage(priorPatterns).contains(value)
-              case _ =>
-                false
-          case UnitType =>
-            currentPattern match
-              case _: TypedWildcardPattern | _: TypedNamePattern =>
-                priorPatterns.exists(matchesUnitLiteral)
-              case pattern =>
-                matchesUnitLiteral(pattern) && priorPatterns.exists(matchesUnitLiteral)
-          case NamedType(enumName, _) =>
-            val fullyCoveredConstructors = enumCoverage(priorPatterns)
-            currentPattern match
-              case _: TypedWildcardPattern | _: TypedNamePattern =>
-                signatures.enums.get(enumName).exists(info => info.cases.keySet.subsetOf(fullyCoveredConstructors))
-              case TypedConstructorPattern(name, _, _) =>
-                fullyCoveredConstructors.contains(name)
-              case _ =>
-                false
-          case _ =>
-            false
 
     private def unreachableMatchCaseMessage(pattern: TypedPattern): String =
-      pattern match
-        case TypedConstructorPattern(name, _, _) =>
-          s"Unreachable match case for constructor '$name'; earlier cases already cover this pattern."
-        case TypedLiteralPattern("int", value, _) =>
-          s"Unreachable match case for literal '$value'; earlier cases already cover this pattern."
-        case TypedLiteralPattern("bool", value, _) =>
-          s"Unreachable match case for literal '$value'; earlier cases already cover this pattern."
-        case TypedLiteralPattern("unit", _, _) =>
-          "Unreachable match case for unit pattern; earlier cases already cover this pattern."
-        case TypedNamePattern(name, _) =>
-          s"Unreachable match case for binding '$name'; earlier cases already cover this pattern."
-        case _ =>
-          "Unreachable match case; earlier cases already cover this pattern."
-
-    private def boolCoverage(patterns: List[TypedPattern]): Set[String] =
-      patterns.collect {
-        case TypedLiteralPattern("bool", value, _) => value
-      }.toSet
+      s"Unreachable match case for pattern '${pattern.render}'; earlier cases already cover this pattern."
 
     private def intCoverage(patterns: List[TypedPattern]): Set[String] =
       patterns.collect {
@@ -817,29 +804,28 @@ object Checker:
       }.toSet
 
     private def missingTopLevelCases(scrutineeType: Type, patterns: List[TypedPattern]): List[String] =
-      if patterns.exists(isTopLevelCatchAllPattern) then Nil
-      else
-        scrutineeType match
-          case BoolType =>
-            List("true", "false").filterNot(value => patterns.exists(matchesBoolLiteral(_, value)))
-          case UnitType =>
-            if patterns.exists(matchesUnitLiteral) then Nil else List("()")
-          case NamedType(enumName, _) =>
-            signatures.enums.get(enumName) match
-              case Some(enumInfo) =>
-                val coveredConstructors = enumCoverage(patterns)
-                enumInfo.cases.keys.toList.sorted.filterNot(coveredConstructors.contains)
-              case None =>
+      finiteValues(scrutineeType) match
+        case Some(values) =>
+          values.filterNot(value => patterns.exists(patternMatchesValue(_, value))).map(_.render)
+        case None =>
+          if patterns.exists(isTopLevelCatchAllPattern) then Nil
+          else
+            scrutineeType match
+              case NamedType(enumName, _) =>
+                signatures.enums.get(enumName) match
+                  case Some(enumInfo) =>
+                    val coveredConstructors = enumCoverage(patterns)
+                    enumInfo.cases.keys.toList.sorted.filterNot(coveredConstructors.contains)
+                  case None =>
+                    List("<catch-all>")
+              case _ =>
                 List("<catch-all>")
-          case _ =>
-            List("<catch-all>")
 
     private def requiresTopLevelCatchAll(scrutineeType: Type): Boolean =
-      scrutineeType match
-        case BoolType => false
-        case UnitType => false
-        case NamedType(enumName, _) => signatures.enums.get(enumName).isEmpty
-        case _ => true
+      finiteValues(scrutineeType).isEmpty &&
+        (scrutineeType match
+          case NamedType(enumName, _) => signatures.enums.get(enumName).isEmpty
+          case _ => true)
 
     private def isTopLevelCatchAllPattern(pattern: TypedPattern): Boolean =
       pattern match
@@ -862,6 +848,63 @@ object Checker:
       pattern match
         case TypedLiteralPattern("unit", _, _) => true
         case _ => false
+
+    private def finiteValues(tpe: Type, seenEnums: Set[String] = Set.empty): Option[List[GroundValue]] =
+      tpe match
+        case BoolType =>
+          Some(List(GroundBool(true), GroundBool(false)))
+        case UnitType =>
+          Some(List(GroundUnit))
+        case NamedType(enumName, args) =>
+          signatures.enums.get(enumName).flatMap { info =>
+            if seenEnums.contains(enumName) then None
+            else
+              val mapping = info.typeParams.zip(args).toMap
+              info.cases.toList.sortBy(_._1).foldLeft[Option[List[GroundValue]]](Some(Nil)) {
+                case (Some(acc), (name, sig)) =>
+                  val fieldDomains = sig.fields.map(field => finiteValues(instantiate(field, mapping), seenEnums + enumName))
+                  if fieldDomains.forall(_.isDefined) then
+                    val combinations = cartesianProduct(fieldDomains.flatten)
+                    Some(acc ++ combinations.map(values => GroundConstructor(name, values)))
+                  else None
+                case (None, _) =>
+                  None
+              }
+          }
+        case _ =>
+          None
+
+    private def cartesianProduct(values: List[List[GroundValue]]): List[List[GroundValue]] =
+      values match
+        case Nil => List(Nil)
+        case head :: tail =>
+          for
+            prefix <- head
+            suffix <- cartesianProduct(tail)
+          yield prefix :: suffix
+
+    private def patternMatchesValue(pattern: TypedPattern, value: GroundValue): Boolean =
+      pattern match
+        case _: TypedWildcardPattern | _: TypedNamePattern =>
+          true
+        case TypedLiteralPattern("bool", literal, _) =>
+          value match
+            case GroundBool(boolValue) => literal == boolValue.toString
+            case _ => false
+        case TypedLiteralPattern("unit", _, _) =>
+          value == GroundUnit
+        case TypedConstructorPattern(name, args, _) =>
+          value match
+            case GroundConstructor(valueName, valueArgs) =>
+              name == valueName &&
+                args.length == valueArgs.length &&
+                args.zip(valueArgs).forall { case (argPattern, argValue) => patternMatchesValue(argPattern, argValue) }
+            case _ =>
+              false
+        case TypedLiteralPattern("int", literal, _) =>
+          false
+        case TypedLiteralPattern(_, _, _) =>
+          false
 
     private def inferPattern(
         env: Env,

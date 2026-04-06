@@ -168,7 +168,7 @@
         "path",
         "content_hash",
         "post_action_hashes",
-        "legacy_effect_keyword_present"
+        "rewrite_matches"
       ],
       "properties": {
         "path": {
@@ -185,7 +185,32 @@
             "$ref": "#/$defs/postActionHash"
           }
         },
-        "legacy_effect_keyword_present": {
+        "rewrite_matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rewriteMatch"
+          }
+        }
+      }
+    },
+    "rewriteMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entity_id",
+        "action_id",
+        "present"
+      ],
+      "properties": {
+        "entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "present": {
           "type": "boolean"
         }
       }

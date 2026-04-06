@@ -1,0 +1,176 @@
+{
+  "schema_version": "1",
+  "kind": "release-transition",
+  "from_version": "0.1.0-dev",
+  "to_version": "0.2.0-dev",
+  "performance_baseline": "/veriqen/performance/0.1.0-dev--0.2.0-dev.json",
+  "performance_profile": "strict",
+  "changes": [
+    {
+      "entity_id": "syntax::legacy-function-declaration-keyword",
+      "entity_kind": "syntax",
+      "summary": "Legacy `def` function declarations should be rewritten to canonical `fn` declarations.",
+      "compatibility": "auto-migratable",
+      "migration_available": true,
+      "replacement_entity_ids": [
+        "syntax::function-declaration-keyword"
+      ],
+      "preserved_invariants": [
+        "parse.function-declaration-keyword-canonical"
+      ],
+      "new_obligations": [],
+      "rule_ids": [
+        "source.rename-function-keyword"
+      ],
+      "validation_requirements": [
+        "typecheck"
+      ],
+      "preservation_claim": "syntactic-adaptation",
+      "notes": [
+        "Bootstrap source migration rewrites legacy `def` declarations before the target parser enforces canonical `fn` syntax."
+      ]
+    },
+    {
+      "entity_id": "workspace::toolchain-version-pin",
+      "entity_kind": "workspace",
+      "summary": "Projects should pin the Veriqen toolchain version for migration-aware automation.",
+      "compatibility": "auto-migratable",
+      "migration_available": true,
+      "replacement_entity_ids": [],
+      "preserved_invariants": [
+        "migration.plan-assumptions-replay-safe"
+      ],
+      "new_obligations": [
+        "declare-toolchain-version"
+      ],
+      "rule_ids": [
+        "workspace.set-toolchain-version"
+      ],
+      "validation_requirements": [
+        "typecheck"
+      ],
+      "preservation_claim": "syntactic-adaptation",
+      "notes": [
+        "Bootstrap release metadata treats this as a workspace-level upgrade action."
+      ]
+    },
+    {
+      "entity_id": "workspace::migration-policy",
+      "entity_kind": "workspace",
+      "summary": "Projects should declare migration policy metadata for release automation and review gating.",
+      "compatibility": "review-migratable",
+      "migration_available": true,
+      "replacement_entity_ids": [],
+      "preserved_invariants": [
+        "migration.review-sites-explicit"
+      ],
+      "new_obligations": [
+        "declare-migration-policy"
+      ],
+      "rule_ids": [
+        "workspace.add-migration-policy"
+      ],
+      "validation_requirements": [
+        "manual-review",
+        "package-graph-check"
+      ],
+      "preservation_claim": "contract-preservation",
+      "notes": [
+        "Bootstrap registry cannot infer the right review policy automatically."
+      ]
+    },
+    {
+      "entity_id": "workspace::mixed-version-policy",
+      "entity_kind": "workspace",
+      "summary": "Mixed-version workspace policy must still be written manually when staged upgrades are needed.",
+      "compatibility": "blocked",
+      "migration_available": false,
+      "replacement_entity_ids": [],
+      "preserved_invariants": [],
+      "new_obligations": [
+        "set-mixed-version-policy-manually"
+      ],
+      "rule_ids": [
+        "workspace.set-mixed-version-policy"
+      ],
+      "validation_requirements": [
+        "manual-review"
+      ],
+      "preservation_claim": "contract-preservation",
+      "notes": [
+        "No automatic migration rule exists yet for mixed-version workspace policy."
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "action::source::rename-function-keyword",
+      "entity_id": "syntax::legacy-function-declaration-keyword",
+      "rule_id": "source.rename-function-keyword",
+      "layer": "source",
+      "mode": "automatic",
+      "description": "Rewrite legacy `def` function declarations to canonical `fn` declarations in `.veri` source files.",
+      "validation_tags": [
+        "typecheck"
+      ]
+    },
+    {
+      "action_id": "action::workspace::set-toolchain-version",
+      "entity_id": "workspace::toolchain-version-pin",
+      "rule_id": "workspace.set-toolchain-version",
+      "layer": "manifest",
+      "mode": "automatic",
+      "description": "Declare Veriqen toolchain version metadata for the target workspace.",
+      "validation_tags": [
+        "typecheck"
+      ]
+    },
+    {
+      "action_id": "action::workspace::set-mixed-version-policy",
+      "entity_id": "workspace::mixed-version-policy",
+      "rule_id": "workspace.set-mixed-version-policy",
+      "layer": "manifest",
+      "mode": "blocked",
+      "description": "Define mixed-version workspace policy manually; no automatic migration is available yet.",
+      "validation_tags": [
+        "manual-review"
+      ]
+    }
+  ],
+  "review_sites": [
+    {
+      "site_id": "review::workspace::migration-policy",
+      "entity_id": "workspace::migration-policy",
+      "reason": "Choose an explicit migration policy for review-required upgrades.",
+      "candidates": [
+        "strict",
+        "staged"
+      ],
+      "notes": [
+        "Bootstrap migration planning cannot infer the correct migration policy automatically."
+      ]
+    }
+  ],
+  "validation": {
+    "required_validations": [
+      "compile-latency-check",
+      "runtime-envelope-check",
+      "typecheck",
+      "workspace-migration-policy"
+    ],
+    "requires_typecheck": true,
+    "required_tests": [
+      "test.workspace-typecheck-smoke"
+    ],
+    "required_benchmarks": [
+      "benchmark.performance-envelope"
+    ],
+    "behavior_regressions": [
+      "behavior.example-pure-identity",
+      "behavior.example-string-io"
+    ],
+    "package_graph_checks": [
+      "workspace-migration-policy"
+    ]
+  }
+}

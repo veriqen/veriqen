@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "kind": "release-transition",
-  "from_version": "0.1.0-dev",
-  "to_version": "0.1.0-dev",
-  "performance_baseline": "/veriqen/performance/0.1.0-dev--0.1.0-dev.json",
+  "from_version": "0.2.0-dev",
+  "to_version": "0.2.0-dev",
+  "performance_baseline": "/veriqen/performance/0.2.0-dev--0.2.0-dev.json",
   "performance_profile": "default",
   "changes": [],
   "actions": [],

@@ -8,6 +8,7 @@ class VeriqenSuite extends munit.FunSuite:
   private val repoRoot = Path.of(sys.props("user.dir"))
   private val currentVersion = MigrationCli.CurrentToolchainVersion
   private val previousVersion = ReleaseRegistry.BootstrapSeedVersion
+  private val legacyVersion = ReleaseRegistry.InitialBootstrapSeedVersion
   private def ok(name: String): Path = repoRoot.resolve(s"tests/programs/ok/$name.veri")
   private def err(name: String): Path = repoRoot.resolve(s"tests/programs/error/$name.veri")
 
@@ -246,6 +247,33 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("None"))
   }
 
+  test("non-exhaustive finite enum-field match reports precise missing cases") {
+    val source = Files.createTempFile("veriqen-finite-match-missing-", ".veri")
+    source.toFile.deleteOnExit()
+    Files.writeString(
+      source,
+      """enum Option[T] {
+        |  case Some(value: T)
+        |  case None
+        |}
+        |
+        |fn main(): Int {
+        |  Some(true) match {
+        |    case Some(true) => 1
+        |    case None => 0
+        |  }
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(List("check", source.toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.non-exhaustive-match"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Some(false)"))
+  }
+
   test("non-exhaustive int match without catch-all is rejected statically") {
     val result = Main.dispatch(List("check", err("non_exhaustive_int").toString))
     assert(result.isLeft)
@@ -280,7 +308,36 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("type.unreachable-match-case"))
     assert(error.contains("\"category\":\"type\""))
-    assert(error.contains("literal '1'"))
+    assert(error.contains("pattern '1'"))
+  }
+
+  test("finite enum-field coverage can make later constructor cases unreachable") {
+    val source = Files.createTempFile("veriqen-finite-match-unreachable-", ".veri")
+    source.toFile.deleteOnExit()
+    Files.writeString(
+      source,
+      """enum Option[T] {
+        |  case Some(value: T)
+        |  case None
+        |}
+        |
+        |fn main(): Int {
+        |  Some(true) match {
+        |    case Some(true) => 1
+        |    case Some(false) => 2
+        |    case Some(flag) => 3
+        |    case None => 0
+        |  }
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(List("check", source.toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unreachable-match-case"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Some(flag)"))
   }
 
   test("int match with catch-all remains runnable") {
@@ -350,6 +407,7 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"semantic-delta\""))
     assert(json.contains("\"schema_version\":\"1\""))
+    assert(json.contains(SyntaxPolicy.LegacyFunctionKeywordEntityId))
     assert(json.contains("workspace::toolchain-version-pin"))
     assert(json.contains("\"auto_migratable\":2"))
     assert(json.contains("\"review_migratable\":1"))
@@ -374,13 +432,14 @@ class VeriqenSuite extends munit.FunSuite:
       transition.validation.behaviorRegressions,
       List("behavior.example-pure-identity", "behavior.example-string-io")
     )
-    assert(transition.changes.exists(_.entityId == SourceMigration.LegacyEffectKeywordEntityId))
+    assert(transition.changes.exists(_.entityId == SyntaxPolicy.LegacyFunctionKeywordEntityId))
   }
 
   test("release artifact index loads multiple resource-defined pairs") {
     val result = ReleaseArtifactLoader.loadIndex("/veriqen/releases/index.json")
     assert(result.isRight)
     val transitions = result.toOption.get
+    assertEquals(transitions.contains((legacyVersion, previousVersion)), true)
     assertEquals(transitions.contains((previousVersion, currentVersion)), true)
     assertEquals(transitions.contains((currentVersion, currentVersion)), true)
   }
@@ -392,6 +451,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"migration-plan\""))
+    assert(json.contains(SyntaxPolicy.RenameFunctionKeywordActionId))
     assert(json.contains("action::workspace::set-toolchain-version"))
     assert(json.contains("review::workspace::migration-policy"))
     assert(json.contains("\"requires_typecheck\":true"))
@@ -413,15 +473,29 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"pending-manual\""))
   }
 
-  test("migrate status reports pending source rewrite for legacy effect syntax") {
-    val workspace = createLegacyEffectWorkspace()
+  test("migrate status reports pending source rewrite for legacy def syntax") {
+    val workspace = createLegacyFunctionWorkspace()
     val result =
       Main.dispatch(List("migrate", "status", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"automatic_actions_pending\":2"))
-    assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
-    assert(json.contains(workspace.resolve("legacy_io.veri").toString))
+    assert(json.contains(SyntaxPolicy.RenameFunctionKeywordActionId))
+    assert(json.contains(workspace.resolve("legacy_main.veri").toString))
+  }
+
+  test("migrate plan records source replay hashes for legacy def rewrite") {
+    val workspace = createLegacyFunctionWorkspace()
+    val result =
+      Main.dispatch(List("migrate", "plan", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"source_state\""))
+    assert(json.contains("\"rewrite_matches\""))
+    assert(json.contains(SyntaxPolicy.LegacyFunctionKeywordEntityId))
+    assert(json.contains(SyntaxPolicy.RenameFunctionKeywordActionId))
+    assert(json.contains("\"present\":true"))
+    assert(json.contains("\"post_action_hashes\""))
   }
 
   test("query release-gate reports pending automation before apply") {
@@ -439,6 +513,8 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"required_behavior_regression_details\""))
     assert(json.contains("\"validation_id\":\"workspace-migration-policy\""))
     assert(json.contains("\"performance_ready\":true"))
+    assert(json.contains(""""transition_summary":{"change_count":4,"action_count":3,"review_site_count":1"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
     assert(json.contains("\"performance_gate\":{"))
     assert(json.contains("\"kind\":\"performance-gate-report\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
@@ -456,6 +532,12 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""to_version":"$currentVersion""""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
+    assert(json.contains(""""summary":{"change_count":4,"action_count":3,"review_site_count":1"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
+    assert(json.contains(""""action_layer_summary":{"source":1,"surface_ast":0,"typed_core":0,"manifest":2,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":2,"proposed":0,"blocked":1}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":2,"contract_preservation":2,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":2,"manual_review":2,"package_graph_check":1}"""))
     assert(
       json.contains(
         "\"required_validations\":[\"compile-latency-check\",\"runtime-envelope-check\",\"typecheck\",\"workspace-migration-policy\"]"
@@ -477,11 +559,32 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"release-index\""))
     assert(json.contains(""""index_resource":"/veriqen/releases/index.json""""))
-    assert(json.contains("\"pair_count\":2"))
+    assert(json.contains("\"pair_count\":3"))
     assert(json.contains(""""artifact_reference":"/veriqen/releases/0.0.9-dev--0.1.0-dev.json""""))
+    assert(json.contains(s""""from_version":"$legacyVersion""""))
+    assert(json.contains(s""""to_version":"$previousVersion""""))
+    assert(json.contains(""""compatibility_summary":{"transparent":0,"source_compatible":0,"auto_migratable":2,"review_migratable":1,"blocked":1}"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
+    assert(json.contains(""""action_layer_summary":{"source":1,"surface_ast":0,"typed_core":0,"manifest":2,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":2,"proposed":0,"blocked":1}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":2,"contract_preservation":2,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":2,"manual_review":2,"package_graph_check":1}"""))
+    assert(json.contains(""""artifact_reference":"/veriqen/releases/0.1.0-dev--0.2.0-dev.json""""))
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""to_version":"$currentVersion""""))
-    assert(json.contains(""""artifact_reference":"/veriqen/releases/0.1.0-dev--0.1.0-dev.json""""))
+    assert(json.contains(""""compatibility_summary":{"transparent":0,"source_compatible":0,"auto_migratable":2,"review_migratable":1,"blocked":1}"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
+    assert(json.contains(""""action_layer_summary":{"source":1,"surface_ast":0,"typed_core":0,"manifest":2,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":2,"proposed":0,"blocked":1}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":2,"contract_preservation":2,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":2,"manual_review":2,"package_graph_check":1}"""))
+    assert(json.contains(""""artifact_reference":"/veriqen/releases/0.2.0-dev--0.2.0-dev.json""""))
+    assert(json.contains(""""compatibility_summary":{"transparent":0,"source_compatible":0,"auto_migratable":0,"review_migratable":0,"blocked":0}"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":0,"workspace":0}"""))
+    assert(json.contains(""""action_layer_summary":{"source":0,"surface_ast":0,"typed_core":0,"manifest":0,"release_metadata":0}"""))
+    assert(json.contains(""""action_mode_summary":{"automatic":0,"proposed":0,"blocked":0}"""))
+    assert(json.contains(""""preservation_claim_summary":{"syntactic_adaptation":0,"contract_preservation":0,"behavioral_preservation":0,"proof_backed_preservation":0}"""))
+    assert(json.contains(""""validation_requirement_summary":{"typecheck":0,"manual_review":0,"package_graph_check":0}"""))
   }
 
   test("release validate-artifact accepts a release transition file") {
@@ -494,6 +597,8 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
+    assert(json.contains(""""summary":{"change_count":4,"action_count":3,"review_site_count":1"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
     assert(json.contains("\"kind\":\"performance-baseline-validation\""))
     assert(json.contains("\"required_validation_count\":4"))
     assert(json.contains("\"required_test_count\":1"))
@@ -592,7 +697,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("workspace-migration-policy"))
   }
 
-  test("release validate-artifact rejects package graph checks that are not concrete workspace checks") {
+  test("release validate-artifact rejects package graph checks without registered runtime handlers") {
     val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
     val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
     tempArtifact.toFile.deleteOnExit()
@@ -610,7 +715,7 @@ class VeriqenSuite extends munit.FunSuite:
     val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
     assert(result.isLeft)
     val error = result.swap.toOption.get.toJson.render
-    assert(error.contains("migration.release-artifact-package-graph-check-kind-mismatch"))
+    assert(error.contains("migration.release-artifact-unknown-package-graph-check"))
     assert(error.contains("manual-review"))
   }
 
@@ -713,8 +818,8 @@ class VeriqenSuite extends munit.FunSuite:
       Files
         .readString(artifact)
         .replace(
-          "\"rule_ids\": [\n        \"source.rename-effect-keyword\"\n      ],\n      \"validation_requirements\": [\n        \"typecheck\"",
-          "\"rule_ids\": [\n        \"source.rename-effect-keyword\"\n      ],\n      \"validation_requirements\": [\n        \"not-a-validation\""
+          "\"rule_ids\": [\n        \"source.rename-function-keyword\"\n      ],\n      \"validation_requirements\": [\n        \"typecheck\"",
+          "\"rule_ids\": [\n        \"source.rename-function-keyword\"\n      ],\n      \"validation_requirements\": [\n        \"not-a-validation\""
         )
     )
 
@@ -734,8 +839,8 @@ class VeriqenSuite extends munit.FunSuite:
       Files
         .readString(artifact)
         .replace(
-          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\"",
-          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"workspace.set-toolchain-version\""
+          "\"action_id\": \"action::source::rename-function-keyword\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"source.rename-function-keyword\"",
+          "\"action_id\": \"action::source::rename-function-keyword\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"workspace.set-toolchain-version\""
         )
     )
 
@@ -755,8 +860,8 @@ class VeriqenSuite extends munit.FunSuite:
       Files
         .readString(artifact)
         .replace(
-          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\",\n      \"description\": \"Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.\",\n      \"validation_tags\": [\n        \"typecheck\"\n      ]",
-          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\",\n      \"description\": \"Rewrite legacy `effect [` clauses to canonical `effects [` clauses in `.veri` source files.\",\n      \"validation_tags\": [\n        \"manual-review\"\n      ]"
+          "\"action_id\": \"action::source::rename-function-keyword\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"source.rename-function-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\",\n      \"description\": \"Rewrite legacy `def` function declarations to canonical `fn` declarations in `.veri` source files.\",\n      \"validation_tags\": [\n        \"typecheck\"\n      ]",
+          "\"action_id\": \"action::source::rename-function-keyword\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"source.rename-function-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\",\n      \"description\": \"Rewrite legacy `def` function declarations to canonical `fn` declarations in `.veri` source files.\",\n      \"validation_tags\": [\n        \"manual-review\"\n      ]"
         )
     )
 
@@ -819,7 +924,7 @@ class VeriqenSuite extends munit.FunSuite:
         .readString(artifact)
         .replace(
           "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"workspace::toolchain-version-pin\",\n      \"rule_id\": \"workspace.set-toolchain-version\"",
-          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\""
+          "\"action_id\": \"action::workspace::set-toolchain-version\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"source.rename-function-keyword\""
         )
     )
 
@@ -1021,7 +1126,7 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isLeft)
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.release-artifact-migration-availability-mismatch"))
-    assert(error.contains("syntax::effect-clause-keyword"))
+    assert(error.contains("syntax::legacy-function-declaration-keyword"))
   }
 
   test("release validate-artifact rejects review-migratable changes without migration availability") {
@@ -1075,8 +1180,8 @@ class VeriqenSuite extends munit.FunSuite:
       Files
         .readString(artifact)
         .replace(
-          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\"",
-          "\"action_id\": \"action::source::rename-effect-keyword\",\n      \"entity_id\": \"syntax::effect-clause-keyword\",\n      \"rule_id\": \"source.rename-effect-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"blocked\""
+          "\"action_id\": \"action::source::rename-function-keyword\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"source.rename-function-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"automatic\"",
+          "\"action_id\": \"action::source::rename-function-keyword\",\n      \"entity_id\": \"syntax::legacy-function-declaration-keyword\",\n      \"rule_id\": \"source.rename-function-keyword\",\n      \"layer\": \"source\",\n      \"mode\": \"blocked\""
         )
     )
 
@@ -1084,7 +1189,71 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isLeft)
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("migration.release-artifact-auto-migratable-without-automatic-action"))
-    assert(error.contains("syntax::effect-clause-keyword"))
+    assert(error.contains("syntax::legacy-function-declaration-keyword"))
+  }
+
+  test("release validate-artifact rejects unknown replacement entity ids") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"replacement_entity_ids\": [\n        \"syntax::function-declaration-keyword\"\n      ]",
+          "\"replacement_entity_ids\": [\n        \"syntax::unknown-function-declaration-keyword\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-replacement-entity"))
+    assert(error.contains("syntax::unknown-function-declaration-keyword"))
+  }
+
+  test("release validate-artifact rejects canonical replacement drift for source rewrites") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"replacement_entity_ids\": [\n        \"syntax::function-declaration-keyword\"\n      ]",
+          "\"replacement_entity_ids\": [\n        \"syntax::effects-clause-keyword\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-canonical-replacement-mismatch"))
+    assert(error.contains("syntax::legacy-function-declaration-keyword"))
+    assert(error.contains("syntax::function-declaration-keyword"))
+  }
+
+  test("release validate-artifact rejects unknown preserved invariants for semantic changes") {
+    val artifact = repoRoot.resolve(s"compiler/src/main/resources/veriqen/releases/$previousVersion--$currentVersion.json")
+    val tempArtifact = Files.createTempFile("veriqen-release-artifact-", ".json")
+    tempArtifact.toFile.deleteOnExit()
+    Files.writeString(
+      tempArtifact,
+      Files
+        .readString(artifact)
+        .replace(
+          "\"preserved_invariants\": [\n        \"parse.function-declaration-keyword-canonical\"\n      ]",
+          "\"preserved_invariants\": [\n        \"parse.unknown-function-keyword-invariant\"\n      ]"
+        )
+    )
+
+    val result = Main.dispatch(List("release", "validate-artifact", tempArtifact.toString, "--format", "json"))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("migration.release-artifact-unknown-preserved-invariant"))
+    assert(error.contains("parse.unknown-function-keyword-invariant"))
   }
 
   test("release validate-artifact rejects review-migratable changes without review surface") {
@@ -1136,13 +1305,17 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"release-index-validation\""))
     assert(json.contains("\"status\":\"ok\""))
-    assert(json.contains("\"pair_count\":2"))
-    assert(json.contains("\"performance_baseline_count\":2"))
-    assert(json.contains("\"performance_profile_count\":2"))
+    assert(json.contains("\"pair_count\":3"))
+    assert(json.contains("\"performance_baseline_count\":3"))
+    assert(json.contains("\"performance_profile_count\":3"))
     assert(json.contains("\"required_behavior_regression_count\":2"))
+    assert(json.contains(""""summary":{"change_count":4,"action_count":3,"review_site_count":1"""))
+    assert(json.contains(""""entity_kind_summary":{"syntax":1,"workspace":3}"""))
+    assert(json.contains(""""action_layer_summary":{"source":1,"surface_ast":0,"typed_core":0,"manifest":2,"release_metadata":0}"""))
     assert(json.contains("\"performance_baseline_status\":\"ok\""))
     assert(json.contains(""""performance_profile":"strict""""))
     assert(json.contains(""""performance_profile":"default""""))
+    assert(json.contains(s""""from_version":"$legacyVersion""""))
     assert(json.contains(s""""from_version":"$previousVersion""""))
     assert(json.contains(s""""from_version":"$currentVersion""""))
   }
@@ -1197,8 +1370,15 @@ class VeriqenSuite extends munit.FunSuite:
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"entity-compatibility\""))
+    assert(json.contains("\"entity_kind\":\"workspace\""))
     assert(json.contains("\"compatibility\":\"review-migratable\""))
+    assert(json.contains("\"preservation_claim\":\"contract-preservation\""))
+    assert(json.contains("\"preserved_invariants\":[\"migration.review-sites-explicit\"]"))
+    assert(json.contains("\"new_obligations\":[\"declare-migration-policy\"]"))
+    assert(json.contains("\"required_validation_ids\":[\"manual-review\",\"package-graph-check\"]"))
+    assert(json.contains("\"required_validation_details\""))
     assert(json.contains("\"requires_manual_review\":true"))
+    assert(json.contains("\"required_migrations\":{\"actions\":[],\"review_sites\":[{\"site_id\":\"review::workspace::migration-policy\""))
     assert(!json.contains("requires_behavior_regression"))
     assert(!json.contains("required_tests"))
     assert(!json.contains("required_benchmarks"))
@@ -1245,6 +1425,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"entity_id\":\"syntax::module-use-keyword\""))
     assert(json.contains("Canonical direct-import keyword"))
     assert(json.contains("Scala-style `import`"))
+  }
+
+  test("query entity returns package dependency graph metadata") {
+    val result = Main.dispatch(List("query", "entity", "package::dependency-graph", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity\""))
+    assert(json.contains("\"entity_id\":\"package::dependency-graph\""))
+    assert(json.contains("\"required_validations\":[\"package-graph-check\"]"))
+    assert(json.contains("staged rollout"))
   }
 
   test("query entity returns compile latency budget metadata") {
@@ -1294,6 +1484,49 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"benchmark_id\":\"benchmark.performance-envelope\""))
     assert(json.contains("\"suite_id\":\"bootstrap-performance-v0\""))
     assert(json.contains("\"baseline_required\":true"))
+  }
+
+  test("query package returns dependency graph status") {
+    val (appRoot, _) = createPackageGraphWorkspace(
+      dependencyToolchainVersion = Some(previousVersion),
+      appMigrationPolicy = Some("strict"),
+      appMixedVersionPolicy = Some("forbid")
+    )
+    val result = Main.dispatch(List("query", "package", appRoot.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"package-status\""))
+    assert(json.contains(""""package_name":"app""""))
+    assert(json.contains(""""dependency_name":"core""""))
+    assert(json.contains(""""status":"pending-upgrade""""))
+    assert(json.contains(s""""workspace_toolchain_version":"$previousVersion""""))
+    assert(json.contains(""""blocking_dependency_count":1"""))
+  }
+
+  test("query package reports staged dependency when mixed-version policy allows it") {
+    val (appRoot, _) = createPackageGraphWorkspace(
+      dependencyToolchainVersion = Some(previousVersion),
+      appMigrationPolicy = Some("strict"),
+      appMixedVersionPolicy = Some("allow")
+    )
+    val result = Main.dispatch(List("query", "package", appRoot.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"package-status\""))
+    assert(json.contains(""""status":"staged""""))
+    assert(json.contains(""""ready_for_validation":true"""))
+    assert(json.contains(""""staged_dependency_count":1"""))
+  }
+
+  test("query package reports unconfigured graph when package manifest is absent") {
+    val workspace = createWorkspace()
+    val result = Main.dispatch(List("query", "package", workspace.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"package-status\""))
+    assert(json.contains(""""package_manifest_exists":false"""))
+    assert(json.contains(""""status":"unconfigured""""))
+    assert(json.contains(""""dependency_count":0"""))
   }
 
   test("query behavior-regression returns maintainer-facing regression metadata") {
@@ -1427,7 +1660,8 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"kind\":\"performance-envelope-report\""))
     assert(json.contains("\"suite_id\":\"bootstrap-performance-v0\""))
     assert(json.contains("\"profile\":\"bootstrap-interpreter\""))
-    assert(json.contains("\"default_native_policy\":\"fast-first-minimal-optimization\""))
+    assert(json.contains("\"backend_kind\":\"interpreter\""))
+    assert(json.contains("\"backend_policy\":\"interpreter-first-maintenance\""))
     assert(json.contains("\"workload_id\":\"compile::pure_identity\""))
     assert(json.contains("\"workload_id\":\"compile::use_option_main\""))
     assert(json.contains("\"workload_id\":\"run::use_option_main\""))
@@ -1478,7 +1712,7 @@ class VeriqenSuite extends munit.FunSuite:
   }
 
   test("migrate apply returns migration report from a generated plan") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     val result = Main.dispatch(
       List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")
@@ -1487,17 +1721,23 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"migration-report\""))
     assert(json.contains("\"status\":\"partial\""))
+    assert(json.contains(SyntaxPolicy.RenameFunctionKeywordActionId))
     assert(json.contains("action::workspace::set-toolchain-version"))
     assert(json.contains("review::workspace::migration-policy"))
+    assert(json.contains(workspace.resolve("legacy_main.veri").toString))
     val manifest = workspace.resolve(WorkspaceManifest.FileName)
     assert(Files.exists(manifest))
     val manifestJson = Files.readString(manifest)
     assert(manifestJson.contains(s""""toolchain_version":"$currentVersion""""))
+
+    val rewritten = Files.readString(workspace.resolve("legacy_main.veri"))
+    assert(rewritten.contains("fn main(): Int {"))
+    assert(!rewritten.contains("def main(): Int {"))
   }
 
   test("migrate apply rewrites legacy effect keyword source files") {
     val workspace = createLegacyEffectWorkspace()
-    val planFile = writePlanFile(workspace)
+    val planFile = writePlanFile(workspace, legacyVersion, previousVersion)
     val applyResult = Main.dispatch(
       List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")
     )
@@ -1522,17 +1762,19 @@ class VeriqenSuite extends munit.FunSuite:
   test("migrate plan records source replay hashes for legacy effect rewrite") {
     val workspace = createLegacyEffectWorkspace()
     val result =
-      Main.dispatch(List("migrate", "plan", workspace.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+      Main.dispatch(List("migrate", "plan", workspace.toString, "--from", legacyVersion, "--to", previousVersion, "--format", "json"))
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"source_state\""))
-    assert(json.contains("\"legacy_effect_keyword_present\":true"))
+    assert(json.contains("\"rewrite_matches\""))
+    assert(json.contains(SourceMigration.LegacyEffectKeywordEntityId))
+    assert(json.contains("\"present\":true"))
     assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
     assert(json.contains("\"post_action_hashes\""))
   }
 
   test("migrate apply is a no-op when automatic actions were already applied") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
 
@@ -1547,7 +1789,7 @@ class VeriqenSuite extends munit.FunSuite:
   }
 
   test("migrate validate returns validation report from a generated plan") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
     val result = Main.dispatch(
@@ -1564,7 +1806,7 @@ class VeriqenSuite extends munit.FunSuite:
   }
 
   test("migrate validate strict fails remaining review sites") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
     val result = Main.dispatch(
@@ -1578,7 +1820,7 @@ class VeriqenSuite extends munit.FunSuite:
   }
 
   test("migrate validate strict succeeds after manifest review fields are filled") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
 
@@ -1607,7 +1849,7 @@ class VeriqenSuite extends munit.FunSuite:
   }
 
   test("inspect workspace exposes manifest state") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
 
@@ -1619,8 +1861,23 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(s""""toolchain_version":"$currentVersion""""))
   }
 
+  test("inspect workspace exposes package graph state when package manifest exists") {
+    val (appRoot, _) = createPackageGraphWorkspace(
+      dependencyToolchainVersion = Some(previousVersion),
+      appMigrationPolicy = Some("strict"),
+      appMixedVersionPolicy = Some("forbid")
+    )
+    val result = Main.dispatch(List("inspect", "workspace", appRoot.toString, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"stage\":\"workspace\""))
+    assert(json.contains("\"package_graph\""))
+    assert(json.contains(""""package_name":"app""""))
+    assert(json.contains(""""dependency_name":"core""""))
+  }
+
   test("migrate explain with target shows pending manifest resolution") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
 
@@ -1654,9 +1911,9 @@ class VeriqenSuite extends munit.FunSuite:
         "explain",
         SourceMigration.LegacyEffectKeywordEntityId,
         "--from",
-        previousVersion,
+        legacyVersion,
         "--to",
-        currentVersion,
+        previousVersion,
         "--format",
         "json",
         "--target",
@@ -1672,8 +1929,34 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"pending\""))
   }
 
+  test("migrate explain with target shows pending legacy def rewrite resolution") {
+    val workspace = createLegacyFunctionWorkspace()
+    val result = Main.dispatch(
+      List(
+        "migrate",
+        "explain",
+        SyntaxPolicy.LegacyFunctionKeywordEntityId,
+        "--from",
+        previousVersion,
+        "--to",
+        currentVersion,
+        "--format",
+        "json",
+        "--target",
+        workspace.toString
+      )
+    )
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"entity-compatibility\""))
+    assert(json.contains("\"resolution\":{\"kind\":\"source-rewrite\""))
+    assert(json.contains(SyntaxPolicy.RenameFunctionKeywordActionId))
+    assert(json.contains(workspace.resolve("legacy_main.veri").toString))
+    assert(json.contains("\"status\":\"pending\""))
+  }
+
   test("migrate status reflects resolved manifest obligations") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
     val manifestResult =
@@ -1699,6 +1982,25 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"status\":\"resolved\""))
   }
 
+  test("migrate status reports blocking package dependencies") {
+    val (appRoot, _) = createPackageGraphWorkspace(
+      dependencyToolchainVersion = Some(previousVersion),
+      appMigrationPolicy = Some("strict"),
+      appMixedVersionPolicy = Some("forbid")
+    )
+    val result =
+      Main.dispatch(List("migrate", "status", appRoot.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"kind\":\"migration-status\""))
+    assert(json.contains("\"package_graph\""))
+    assert(json.contains(""""package_dependencies_total":1"""))
+    assert(json.contains(""""package_dependencies_blocking":1"""))
+    assert(json.contains(""""package_graph_ready":false"""))
+    assert(json.contains(""""ready_for_strict_validation":false"""))
+    assert(json.contains(""""dependency_name":"core""""))
+  }
+
   test("query impact summarizes validations and migrations for an entity") {
     val workspace = createWorkspace()
     val result =
@@ -1721,6 +2023,11 @@ class VeriqenSuite extends munit.FunSuite:
     val json = result.toOption.get.render
     assert(json.contains("\"kind\":\"impact-summary\""))
     assert(json.contains("\"entity_id\":\"workspace::migration-policy\""))
+    assert(json.contains("\"entity_kind\":\"workspace\""))
+    assert(json.contains("\"migration_available\":true"))
+    assert(json.contains("\"preservation_claim\":\"contract-preservation\""))
+    assert(json.contains("\"preserved_invariants\":[\"migration.review-sites-explicit\"]"))
+    assert(json.contains("\"new_obligations\":[\"declare-migration-policy\"]"))
     assert(json.contains("migration.review-sites-explicit"))
     assert(json.contains("\"required_validations\":[\"manual-review\",\"package-graph-check\"]"))
     assert(json.contains("\"entity\":{\"schema_version\":\"1\",\"kind\":\"entity\""))
@@ -1738,25 +2045,27 @@ class VeriqenSuite extends munit.FunSuite:
           "impact",
           SourceMigration.LegacyEffectKeywordEntityId,
           "--from",
-          previousVersion,
+          legacyVersion,
           "--to",
-          currentVersion,
+          previousVersion,
           "--format",
           "json",
           "--target",
           workspace.toString
         )
-      )
+    )
     assert(result.isRight)
     val json = result.toOption.get.render
     assert(json.contains("\"entity_id\":\"syntax::effect-clause-keyword\""))
+    assert(json.contains("\"entity_kind\":\"syntax\""))
+    assert(json.contains("\"preservation_claim\":\"syntactic-adaptation\""))
     assert(json.contains("\"resolution\":{\"kind\":\"source-rewrite\""))
     assert(json.contains(workspace.resolve("legacy_io.veri").toString))
     assert(json.contains(SourceMigration.RenameEffectKeywordActionId))
   }
 
   test("query release-gate reports ready after manifest obligations are resolved") {
-    val workspace = createWorkspace()
+    val workspace = createLegacyFunctionWorkspace()
     val planFile = writePlanFile(workspace)
     assert(Main.dispatch(List("migrate", "apply", workspace.toString, "--plan", planFile.toString, "--format", "json")).isRight)
     val manifestResult =
@@ -1792,6 +2101,40 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains("\"validation_id\":\"runtime-envelope-check\""))
     assert(json.contains(s""""performance_baseline":"${s"/veriqen/performance/$previousVersion--$currentVersion.json"}""""))
     assert(json.contains(""""performance_profile":"strict""""))
+  }
+
+  test("query release-gate reports blocking package dependencies") {
+    val (appRoot, _) = createPackageGraphWorkspace(
+      dependencyToolchainVersion = Some(previousVersion),
+      appMigrationPolicy = Some("strict"),
+      appMixedVersionPolicy = Some("forbid")
+    )
+    val result =
+      Main.dispatch(List("query", "release-gate", appRoot.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"decision\":\"review-required\""))
+    assert(json.contains("\"package_graph\""))
+    assert(json.contains(""""package_dependencies_blocking":1"""))
+    assert(json.contains(""""kind":"package-dependency""""))
+    assert(json.contains(""""entity_id":"package::dependency-graph""""))
+    assert(json.contains(""""dependency_name":"core""""))
+  }
+
+  test("query release-gate accepts staged package dependencies when mixed-version policy allows them") {
+    val (appRoot, _) = createPackageGraphWorkspace(
+      dependencyToolchainVersion = Some(previousVersion),
+      appMigrationPolicy = Some("strict"),
+      appMixedVersionPolicy = Some("allow")
+    )
+    val result =
+      Main.dispatch(List("query", "release-gate", appRoot.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains("\"decision\":\"ready\""))
+    assert(json.contains(""""package_graph_ready":true"""))
+    assert(json.contains(""""package_dependencies_staged":1"""))
+    assert(json.contains(""""status":"staged""""))
   }
 
   test("same-release gate respects artifact-selected performance validations") {
@@ -1856,7 +2199,7 @@ class VeriqenSuite extends munit.FunSuite:
 
   test("migrate validate rejects unexpected source drift outside allowed rewrite hashes") {
     val workspace = createLegacyEffectWorkspace()
-    val planFile = writePlanFile(workspace)
+    val planFile = writePlanFile(workspace, legacyVersion, previousVersion)
     Files.writeString(
       workspace.resolve("legacy_io.veri"),
       """fn main(): Int effects [Io] = {
@@ -1877,10 +2220,10 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("legacy_io.veri"))
   }
 
-  private def writePlanFile(target: Path): Path =
+  private def writePlanFile(target: Path, fromVersion: String = previousVersion, toVersion: String = currentVersion): Path =
     val planResult =
       Main.dispatch(
-        List("migrate", "plan", target.toString, "--from", previousVersion, "--to", currentVersion, "--format", "json")
+        List("migrate", "plan", target.toString, "--from", fromVersion, "--to", toVersion, "--format", "json")
       )
     assert(planResult.isRight)
     val path = Files.createTempFile("veriqen-plan-", ".json")
@@ -1893,6 +2236,18 @@ class VeriqenSuite extends munit.FunSuite:
     workspace.toFile.deleteOnExit()
     val source = ok("pure_identity")
     Files.writeString(workspace.resolve(source.getFileName), Files.readString(source))
+    workspace
+
+  private def createLegacyFunctionWorkspace(): Path =
+    val workspace = Files.createTempDirectory("veriqen-legacy-function-workspace-")
+    workspace.toFile.deleteOnExit()
+    Files.writeString(
+      workspace.resolve("legacy_main.veri"),
+      """def main(): Int {
+        |  41 + 1
+        |}
+        |""".stripMargin
+    )
     workspace
 
   private def createLegacyEffectWorkspace(): Path =
@@ -1915,6 +2270,63 @@ class VeriqenSuite extends munit.FunSuite:
     val source = err("bad_type")
     Files.writeString(workspace.resolve(source.getFileName), Files.readString(source))
     workspace
+
+  private def createPackageGraphWorkspace(
+      dependencyToolchainVersion: Option[String],
+      appMigrationPolicy: Option[String],
+      appMixedVersionPolicy: Option[String]
+  ): (Path, Path) =
+    val parent = Files.createTempDirectory("veriqen-package-graph-")
+    parent.toFile.deleteOnExit()
+    val appRoot = parent.resolve("app")
+    val coreRoot = parent.resolve("core")
+    Files.createDirectories(appRoot)
+    Files.createDirectories(coreRoot)
+
+    Files.writeString(appRoot.resolve("main.veri"), Files.readString(ok("pure_identity")))
+    Files.writeString(coreRoot.resolve("main.veri"), Files.readString(ok("pure_identity")))
+
+    val appManifest =
+      WorkspaceManifest.State(
+        appRoot,
+        toolchainVersion = Some(currentVersion),
+        migrationPolicy = appMigrationPolicy,
+        mixedVersionPolicy = appMixedVersionPolicy
+      )
+    val coreManifest =
+      WorkspaceManifest.State(
+        coreRoot,
+        toolchainVersion = dependencyToolchainVersion,
+        migrationPolicy = Some("strict"),
+        mixedVersionPolicy = Some("forbid")
+      )
+    assert(WorkspaceManifest.write(appManifest).isRight)
+    assert(WorkspaceManifest.write(coreManifest).isRight)
+
+    val appPackage =
+      PackageManifest.State(
+        rootPath = appRoot,
+        packageName = "app",
+        version = "0.2.0",
+        dependencies = List(
+          PackageManifest.Dependency(
+            name = "core",
+            pathText = "../core",
+            versionRequirement = Some("0.1.0")
+          )
+        )
+      )
+    val corePackage =
+      PackageManifest.State(
+        rootPath = coreRoot,
+        packageName = "core",
+        version = "0.1.0",
+        dependencies = Nil
+      )
+    Files.writeString(appPackage.manifestPath, appPackage.toJson.render)
+    Files.writeString(corePackage.manifestPath, corePackage.toJson.render)
+
+    (appRoot, coreRoot)
 
   private def createImportedWorkspace(): Path =
     val workspace = Files.createTempDirectory("veriqen-import-workspace-")
@@ -2021,7 +2433,7 @@ class VeriqenSuite extends munit.FunSuite:
     path.toFile.deleteOnExit()
     Files.writeString(
       path,
-      s"""{"schema_version":"1","kind":"performance-envelope-report","suite_id":"bootstrap-performance-v0","toolchain_version":"0.1.0-dev","profile":"bootstrap-interpreter","default_native_policy":"fast-first-minimal-optimization","notes":["synthetic baseline"],"workloads":[
+      s"""{"schema_version":"1","kind":"performance-envelope-report","suite_id":"bootstrap-performance-v0","toolchain_version":"$currentVersion","profile":"bootstrap-interpreter","backend_kind":"interpreter","backend_policy":"interpreter-first-maintenance","notes":["synthetic baseline"],"workloads":[
          |{"workload_id":"compile::pure_identity","workload_kind":"compile","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos},
          |{"workload_id":"compile::use_option_main","workload_kind":"compile","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos},
          |{"workload_id":"run::string_io","workload_kind":"run","path":"baseline","iterations":3,"min_duration_nanos":$medianDurationNanos,"median_duration_nanos":$medianDurationNanos,"max_duration_nanos":$medianDurationNanos},

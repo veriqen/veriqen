@@ -108,7 +108,7 @@ object ReleaseAcceptanceChecks:
       id = "benchmark.performance-envelope",
       benchmarkKind = "toolchain-envelope",
       suiteId = "bootstrap-performance-v0",
-      summary = "Run the bootstrap compile/run performance envelope suite and report machine-readable timings.",
+      summary = "Run the bootstrap compile/run performance envelope suite for the current backend and report machine-readable timings without overstating native support.",
       baselineRequired = true,
       checkedBy = List("benchmark.performance-envelope")
     )

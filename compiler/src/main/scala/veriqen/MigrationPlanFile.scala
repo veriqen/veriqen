@@ -6,11 +6,12 @@ import scala.jdk.CollectionConverters.*
 object MigrationPlanFile:
   final case class LoadedAction(actionId: String, mode: String, files: List[Path])
   final case class LoadedPostActionHash(actionId: String, contentHash: String)
+  final case class LoadedRewriteMatch(entityId: String, actionId: String, present: Boolean)
   final case class LoadedSourceState(
       path: Path,
       contentHash: String,
       postActionHashes: List[LoadedPostActionHash],
-      legacyEffectKeywordPresent: Boolean
+      rewriteMatches: List[LoadedRewriteMatch]
   ):
     def accepts(hash: String): Boolean =
       hash == contentHash || postActionHashes.exists(_.contentHash == hash)
@@ -192,7 +193,7 @@ object MigrationPlanFile:
       newlyAppliedActions <- pendingAutomaticActions(plan, targetPath, manifest)
       automaticApplyResult <- applyAutomaticActions(plan, targetPath, manifest)
       writtenManifest <-
-        if newlyAppliedActions.exists(_.actionId == "action::workspace::set-toolchain-version") then
+        if newlyAppliedActions.exists(action => actionWritesManifest(action.actionId)) then
           WorkspaceManifest.write(automaticApplyResult.manifest)
         else Right(automaticApplyResult.manifest)
     yield
@@ -200,7 +201,7 @@ object MigrationPlanFile:
         manifest = writtenManifest,
         appliedActions = newlyAppliedActions,
         changedFiles = automaticApplyResult.changedFiles ++
-          (if newlyAppliedActions.exists(_.actionId == "action::workspace::set-toolchain-version") then
+          (if newlyAppliedActions.exists(action => actionWritesManifest(action.actionId)) then
              List(writtenManifest.manifestPath.toString)
            else Nil),
         noOp = newlyAppliedActions.isEmpty,
@@ -225,19 +226,11 @@ object MigrationPlanFile:
       targetPath: Path,
       current: AutomaticApplyResult
   ): Either[VeriqenError, AutomaticApplyResult] =
-    action.actionId match
-      case "action::workspace::set-toolchain-version" =>
-        Right(current.copy(manifest = current.manifest.withToolchainVersion(plan.toVersion)))
-      case SourceMigration.RenameEffectKeywordActionId =>
-        action.files.foldLeft[Either[VeriqenError, List[String]]](Right(current.changedFiles)) { (acc, file) =>
-          acc.flatMap { changedFiles =>
-            SourceMigration.rewriteLegacyEffectKeyword(file).map { rewritten =>
-              if rewritten then changedFiles :+ file.toString else changedFiles
-            }
-          }
-        }.map(changedFiles => current.copy(changedFiles = changedFiles))
-      case other =>
-        Left(migrationError("migration.unknown-automatic-action", s"Unknown automatic migration action '$other'"))
+    MigrationRuntime.actionHandler(action.actionId).flatMap { handler =>
+      handler
+        .applyAutomatic(action.files, targetPath, plan.toVersion, MigrationRuntime.AutomaticActionResult(current.manifest, current.changedFiles))
+        .map(result => AutomaticApplyResult(result.manifest, result.changedFiles))
+    }
 
   private def resolvedAutomaticActions(
       plan: LoadedPlan,
@@ -270,11 +263,11 @@ object MigrationPlanFile:
   private def unresolvedManualActions(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
     plan.actionIds
       .filter(_.mode != "automatic")
-      .filterNot(action => manifest.manualActionSatisfied(action.actionId))
+      .filterNot(action => actionSatisfied(action.actionId, manifest, plan.toVersion))
       .map(_.actionId)
 
   private def unresolvedReviewSites(plan: LoadedPlan, manifest: WorkspaceManifest.State): List[String] =
-    plan.reviewSiteIds.filterNot(manifest.reviewSiteSatisfied)
+    plan.reviewSiteIds.filterNot(siteId => reviewSiteSatisfied(siteId, manifest, plan.toVersion))
 
   private def runValidation(
       plan: LoadedPlan,
@@ -309,7 +302,7 @@ object MigrationPlanFile:
           case Right(statuses) => statuses.forall(_.status == "passed")
           case Left(_) => false
     val packageGraphPassed =
-      plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && (!strict || reviewSitesRemaining.isEmpty)
+      plan.validation.packageGraphChecks.forall(check => packageGraphCheckSatisfied(check, manifest, plan.toVersion)) && (!strict || reviewSitesRemaining.isEmpty)
 
     val failedChecks =
       List(
@@ -336,7 +329,9 @@ object MigrationPlanFile:
       benchmarksPassed = plan.validation.requiredBenchmarks.isEmpty,
       behaviorRegressionsPassed = plan.validation.behaviorRegressions.isEmpty,
       packageGraphPassed =
-        plan.validation.packageGraphChecks.forall(manifest.packageGraphCheckSatisfied) && reviewSitesRemaining.isEmpty && skippedActions.isEmpty,
+        plan.validation.packageGraphChecks.forall(check => packageGraphCheckSatisfied(check, manifest, plan.toVersion)) &&
+          reviewSitesRemaining.isEmpty &&
+          skippedActions.isEmpty,
       failedChecks =
         List(
           if plan.validation.requiresTypecheck then Some("typecheck-pending") else None,
@@ -383,28 +378,41 @@ object MigrationPlanFile:
 
   private def validateCurrentState(plan: LoadedPlan, targetPath: Path): Either[VeriqenError, WorkspaceManifest.State] =
     WorkspaceManifest.loadForTarget(targetPath).flatMap { manifest =>
+      val manifestEntitiesWithRuntimeSurface =
+        (plan.actionIds.flatMap(action => MigrationRuntime.actionHandler(action.actionId).toOption.collect {
+          case handler if handler.layer == ReleaseRegistry.MigrationLayer.Manifest => handler.entityId
+        }) ++
+          plan.reviewSiteIds.flatMap(siteId => MigrationRuntime.reviewSiteHandler(siteId).toOption.map(_.entityId))).distinct
+
+      def fieldAccepted(field: String, expected: Option[String], actual: Option[String]): Boolean =
+        expected == actual ||
+          manifestEntitiesWithRuntimeSurface.exists { entityId =>
+            WorkspaceManifest
+              .resolutionSpec(entityId, plan.toVersion)
+              .toOption
+              .exists(_.field == field) &&
+            WorkspaceManifest.entitySatisfied(manifest, entityId, plan.toVersion).getOrElse(false)
+          }
+
       val workspaceMismatches =
         List(
           fieldMismatch(
             "toolchain_version",
             plan.workspaceState.toolchainVersion,
             manifest.toolchainVersion,
-            manifest.toolchainVersion == plan.workspaceState.toolchainVersion ||
-              manifest.toolchainVersion.contains(plan.toVersion) && plan.actionIds.exists(_.actionId == "action::workspace::set-toolchain-version")
+            fieldAccepted("toolchain_version", plan.workspaceState.toolchainVersion, manifest.toolchainVersion)
           ),
           fieldMismatch(
             "migration_policy",
             plan.workspaceState.migrationPolicy,
             manifest.migrationPolicy,
-            manifest.migrationPolicy == plan.workspaceState.migrationPolicy ||
-              manifest.migrationPolicy.nonEmpty && plan.reviewSiteIds.contains("review::workspace::migration-policy")
+            fieldAccepted("migration_policy", plan.workspaceState.migrationPolicy, manifest.migrationPolicy)
           ),
           fieldMismatch(
             "mixed_version_policy",
             plan.workspaceState.mixedVersionPolicy,
             manifest.mixedVersionPolicy,
-            manifest.mixedVersionPolicy == plan.workspaceState.mixedVersionPolicy ||
-              manifest.mixedVersionPolicy.nonEmpty && plan.actionIds.exists(_.actionId == "action::workspace::set-mixed-version-policy")
+            fieldAccepted("mixed_version_policy", plan.workspaceState.mixedVersionPolicy, manifest.mixedVersionPolicy)
           ),
           if plan.workspaceState.manifestExists && !Files.exists(manifest.manifestPath) then
             Some("workspace manifest expected by plan is missing")
@@ -459,24 +467,28 @@ object MigrationPlanFile:
   private def renderField(value: Option[String]): String =
     value.getOrElse("null")
 
+  private def actionWritesManifest(actionId: String): Boolean =
+    MigrationRuntime
+      .actionHandler(actionId)
+      .toOption
+      .exists(_.layer == ReleaseRegistry.MigrationLayer.Manifest)
+
+  private def actionSatisfied(actionId: String, manifest: WorkspaceManifest.State, targetVersion: String): Boolean =
+    MigrationRuntime.actionHandler(actionId).flatMap(_.isSatisfied(manifest.rootPath, targetVersion, manifest)).getOrElse(false)
+
+  private def reviewSiteSatisfied(siteId: String, manifest: WorkspaceManifest.State, targetVersion: String): Boolean =
+    MigrationRuntime.reviewSiteHandler(siteId).map(_.isSatisfied(targetVersion, manifest)).getOrElse(false)
+
+  private def packageGraphCheckSatisfied(validationId: String, manifest: WorkspaceManifest.State, targetVersion: String): Boolean =
+    MigrationRuntime.packageGraphCheckHandler(validationId).map(_.isSatisfied(targetVersion, manifest)).getOrElse(false)
+
   private def automaticActionSatisfied(
       action: LoadedAction,
       plan: LoadedPlan,
       targetPath: Path,
       manifest: WorkspaceManifest.State
   ): Either[VeriqenError, Boolean] =
-    action.actionId match
-      case "action::workspace::set-toolchain-version" =>
-        Right(manifest.automaticActionSatisfied(action.actionId, plan.toVersion))
-      case SourceMigration.RenameEffectKeywordActionId =>
-        action.files.foldLeft[Either[VeriqenError, Boolean]](Right(true)) { (acc, file) =>
-          for
-            stillSatisfied <- acc
-            containsLegacy <- SourceMigration.containsLegacyEffectKeyword(file)
-          yield stillSatisfied && !containsLegacy
-        }
-      case other =>
-        Left(migrationError("migration.unknown-automatic-action", s"Unknown automatic migration action '$other'"))
+    MigrationRuntime.actionHandler(action.actionId).flatMap(_.isSatisfied(targetPath, plan.toVersion, manifest))
 
   private def actionList(root: Map[String, Json]): Either[VeriqenError, List[LoadedAction]] =
     arrayField(root, "actions").flatMap { values =>
@@ -510,14 +522,27 @@ object MigrationPlanFile:
           pathText <- stringField(obj, "path")
           contentHash <- stringField(obj, "content_hash")
           postActionHashes <- postActionHashesSection(obj)
-          legacyEffectKeywordPresent <- booleanField(obj, "legacy_effect_keyword_present")
+          rewriteMatches <- rewriteMatchesSection(obj)
         yield
           items :+ LoadedSourceState(
             path = Path.of(pathText).toAbsolutePath.normalize,
             contentHash = contentHash,
             postActionHashes = postActionHashes,
-            legacyEffectKeywordPresent = legacyEffectKeywordPresent
+            rewriteMatches = rewriteMatches
           )
+      }
+    }
+
+  private def rewriteMatchesSection(root: Map[String, Json]): Either[VeriqenError, List[LoadedRewriteMatch]] =
+    arrayField(root, "rewrite_matches").flatMap { values =>
+      values.foldLeft[Either[VeriqenError, List[LoadedRewriteMatch]]](Right(Nil)) { (acc, value) =>
+        for
+          items <- acc
+          obj <- asObject(value, "rewrite match")
+          entityId <- stringField(obj, "entity_id")
+          actionId <- stringField(obj, "action_id")
+          present <- booleanField(obj, "present")
+        yield items :+ LoadedRewriteMatch(entityId, actionId, present)
       }
     }
 

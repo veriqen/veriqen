@@ -56,8 +56,8 @@ Bootstrap ratchets already in place now include:
 - canonical `fn`-based function declarations,
 - `String` literals plus string concatenation / `printString`,
 - explicit sibling-module loading through `use <module>`,
-- and static match exhaustiveness checks for `Bool`, `Unit`, and enum constructor
-  coverage.
+- and static match exhaustiveness / reachability checks for `Bool`, `Unit`, enum
+  constructor coverage, and finite enum-field domains.
 
 ## 4. Decision rule
 
@@ -77,9 +77,10 @@ Cross-cutting performance constraint:
 `Veriqen` does not need to out-Rust Rust by banning GC, but it also cannot accept a slow
 compiler as the cost of AI maintainability. Long-term adoption depends on preserving a
 fast enough feedback loop to stay credible against Go-like compilation speed while still
-leaving room for practical runtime performance. The intended steady-state is default
+leaving room for practical runtime performance. The future steady-state goal is default
 native compilation with fast-first, minimally optimizing builds, while heavier
-optimization remains opt-in.
+optimization remains opt-in. The current bootstrap implementation remains
+interpreter-first until a native backend actually exists.
 
 ## 5. Freeze list
 
@@ -189,8 +190,9 @@ Exit criteria:
 
 Bootstrap note:
 
-The first deterministic source rewrite now exists for legacy `effect [` clauses, which are
-rewritten to canonical `effects [` clauses during migration apply.
+The first deterministic source rewrites now exist for both legacy `effect [` clauses and
+legacy `def` declarations, which are rewritten to canonical `effects [` and `fn`
+surfaces during migration apply.
 
 ### Phase 4. Release Registry v1
 
@@ -218,12 +220,14 @@ Bootstrap note:
 The seeded `0.0.9-dev -> 0.1.0-dev` release pair now loads from a machine-readable resource
 artifact instead of a hardcoded transition definition alone, and the bootstrap registry
 now reads release pairs through a resource index rather than a single embedded path.
+Automatic actions, review sites, and package-graph checks are also now resolved through a
+runtime handler registry rather than ad hoc loader binding maps.
 The maintainer/query surface can also return a concrete release-pair artifact directly,
 and the CLI can validate local artifact/index files as structured maintenance inputs.
 
 ### Phase 5. Ecosystem Substrate v1
 
-Status: planned
+Status: in progress
 
 Objective:
 
@@ -239,6 +243,20 @@ Target capabilities:
 Exit criteria:
 
 - migration status and validation can span more than one package/workspace boundary.
+
+Bootstrap note:
+
+The first dependency-graph slice is now live. Optional `veriqen-package.json` manifests
+can declare package name, package version, and direct local dependencies; `query package`
+returns a machine-readable package-graph report; and `inspect workspace`,
+`migrate status`, `migrate validate`, and `query release-gate` now all account for
+package dependency readiness and staged mixed-version rollout policy.
+
+What remains for full Phase 5 is broader than that bootstrap slice:
+
+- multi-workspace planning rather than single-root dependency inspection,
+- compatibility declarations between packages beyond toolchain/version drift,
+- and dependency-aware apply/explain flows that can coordinate a larger package graph.
 
 ### Phase 6. AI Maintainer Closed Loop
 
@@ -320,12 +338,13 @@ The project already has:
 - maintainer queries for release gates, entities, validations, invariants, unsafe
   boundaries, and impact,
 - replay-safe migration plans with workspace-state and source-state assumptions,
-- one deterministic source migration (`effect [` -> `effects [`),
+- registered deterministic source migrations (`effect [` -> `effects [` and
+  `def` -> `fn`),
 - release-pair metadata loaded from a resource artifact,
 - multiple bootstrap release pairs loaded through a release-artifact index,
 - canonical `fn`-based declarations,
 - `String` literals with `String` concatenation and `printString`,
-- and basic static exhaustiveness checks.
+- and basic static exhaustiveness / reachability checks.
 
 The next step is to widen the release-artifact model while continuing to pull one bounded
 piece of real language implementation forward at a time.

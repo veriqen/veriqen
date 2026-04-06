@@ -839,4 +839,55 @@ This repository inherits the general persona and memory guidance from
 - 今の bootstrap で実際に持っていない粒度の情報を、空であることで
   「そこに概念はある」かのように見せるのはノイズなので、 surface を薄くした。
 
+### 2026-03-27: entity compatibility now carries the real release contract
+
+- `migrate explain` / `entity-compatibility` は前まで compatibility と coarse な
+  validation booleans しか返していなかったけど、そこに
+  `entity_kind` / `preservation_claim` / `preserved_invariants` /
+  `new_obligations` / validation details まで載せた。
+- これで maintainer は full な `impact-summary` へ飛ばなくても、一つの entity の
+  release contract をかなり直接に読めるようになった。
+
+### 2026-03-27: release index now shows compatibility and action-mode shape
+
+- `query release-index` は pair の存在一覧だけでは薄かったので、各 pair に
+  `compatibility_summary` と `action_mode_summary` を追加した。
+- これで index 自体を見ただけで、その release pair が
+  fully-automatic なのか review-heavy なのか blocked を含むのかが
+  すぐ分かるようになった。
+
+### 2026-03-27: release summaries now show transition shape at a glance
+
+- その次の整理として、`query release-index` と `query release-pair` の summary に
+  `entity_kind_summary` / `action_layer_summary` /
+  `preservation_claim_summary` / `validation_requirement_summary` も足した。
+- これで maintainer は full artifact の arrays を読む前に、その transition が
+  syntax 寄りか workspace 寄りか、source rewrite 主体か manifest 更新主体か、
+  どれくらい contract-preserving かを即座に掴める。
+
+### 2026-03-27: impact summary now preserves the release contract too
+
+- さらに `query impact` は maintainer metadata を厚く返す反面、release contract の
+  基本情報を一部落としていたので、そこも揃えた。
+- `entity_kind` / `migration_available` / `replacement_entity_ids` /
+  `preserved_invariants` / `new_obligations` / `rule_ids` /
+  `preservation_claim` / `notes` を `impact-summary` にも出すようにして、
+  one-shot で entity impact と migration semantics を読める surface にした。
+
+### 2026-03-27: release gate now embeds pair shape too
+
+- workspace の readiness を見る `query release-gate` も、それ単体では release pair の
+  形が見えず、別に `query release-pair` を叩かないと burden 感が掴めなかった。
+- なので gate response に `transition_summary` を埋めて、対象 workspace の状態と
+  release pair 側の shape summary を一つの query で見られるようにした。
+
+### 2026-03-27: validation output now speaks the same summary vocabulary
+
+- `query release-pair` だけ summary が厚くても、`release validate-artifact` と
+  `release validate-index` が別 shape だと maintainer loop の JSON surface が
+  ねじれてしまう。
+- なので validator output にも同じ `summary` object を載せて、
+  query path と validation path が同じ transition-shape vocabulary を
+  共有するようにした。
+
 </INSTRUCTIONS>

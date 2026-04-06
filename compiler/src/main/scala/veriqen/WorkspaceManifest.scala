@@ -10,6 +10,8 @@ object WorkspaceManifest:
   private val AllowedMigrationPolicies = Set("strict", "staged")
   private val AllowedMixedVersionPolicies = Set("forbid", "allow")
 
+  final case class ResolutionSpec(field: String, acceptedValues: List[String], summary: String)
+
   final case class State(
       rootPath: Path,
       toolchainVersion: Option[String],
@@ -21,33 +23,8 @@ object WorkspaceManifest:
     def withToolchainVersion(version: String): State =
       copy(toolchainVersion = Some(version))
 
-    def automaticActionSatisfied(actionId: String, targetVersion: String): Boolean =
-      actionId match
-        case "action::workspace::set-toolchain-version" =>
-          toolchainVersion.contains(targetVersion)
-        case _ =>
-          false
-
-    def manualActionSatisfied(actionId: String): Boolean =
-      actionId match
-        case "action::workspace::set-mixed-version-policy" =>
-          mixedVersionPolicy.nonEmpty
-        case _ =>
-          false
-
-    def reviewSiteSatisfied(siteId: String): Boolean =
-      siteId match
-        case "review::workspace::migration-policy" =>
-          migrationPolicy.nonEmpty
-        case _ =>
-          false
-
-    def packageGraphCheckSatisfied(check: String): Boolean =
-      check match
-        case "workspace-migration-policy" =>
-          migrationPolicy.nonEmpty
-        case _ =>
-          false
+    def fieldValue(field: String): Option[String] =
+      WorkspaceManifest.fieldValue(this, field)
 
     def toJson: Json =
       Json.obj(fields*)
@@ -120,6 +97,11 @@ object WorkspaceManifest:
       }
     }
 
+  def entitySatisfied(state: State, entityId: String, targetVersion: String): Either[VeriqenError, Boolean] =
+    resolutionSpec(entityId, targetVersion).map { spec =>
+      state.fieldValue(spec.field).exists(spec.acceptedValues.contains)
+    }
+
   private def loadExisting(rootPath: Path, manifestPath: Path): Either[VeriqenError, State] =
     try
       for
@@ -150,9 +132,7 @@ object WorkspaceManifest:
   private def manifestPathForRoot(rootPath: Path): Path =
     rootPath.resolve(FileName)
 
-  private final case class ResolutionSpec(field: String, acceptedValues: List[String], summary: String)
-
-  private def resolutionSpec(entityId: String, targetVersion: String): Either[VeriqenError, ResolutionSpec] =
+  def resolutionSpec(entityId: String, targetVersion: String): Either[VeriqenError, ResolutionSpec] =
     entityId match
       case "workspace::toolchain-version-pin" =>
         Right(

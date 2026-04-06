@@ -40,6 +40,12 @@ artifact rather than only as hardcoded Scala values.
 The minimal module system is now live for sibling-file workspaces through explicit
 `use <module>` declarations rather than Scala-style `import`.
 
+The ecosystem substrate now has a first package-level slice too: optional
+`veriqen-package.json` manifests can declare a package name, version, and direct local
+dependencies, and the maintainer/query surface can report whether that dependency graph
+is fully upgraded, explicitly staged through mixed-version policy, or still blocking a
+release transition.
+
 ## Documents
 
 - [`docs/veriqen-design-draft.md`](./docs/veriqen-design-draft.md): initial design goals,
@@ -56,8 +62,8 @@ The minimal module system is now live for sibling-file workspaces through explic
 - [`docs/roadmap-v0.md`](./docs/roadmap-v0.md): phased roadmap centered on maintenance
   substrate milestones rather than syntax growth.
 - [`docs/performance-envelope-draft.md`](./docs/performance-envelope-draft.md): long-term
-  performance stance, including fast-first default native compilation and opt-in heavier
-  optimization.
+  performance stance, separating the current interpreter-first bootstrap envelope from
+  future native-backend aspirations.
 - [`docs/syntax-distinctiveness-draft.md`](./docs/syntax-distinctiveness-draft.md):
   policy for keeping Veriqen familiar to humans without becoming easy for models to
   confuse with Scala or Kotlin.
@@ -71,7 +77,8 @@ The minimal module system is now live for sibling-file workspaces through explic
 
 - `compiler/`: Scala 3 implementation of the parser, checker, interpreter, and CLI
 - `examples/`: sample `.veri` programs
-- `schemas/`: draft machine-readable contracts for migration and maintainer tooling
+- `schemas/`: draft machine-readable contracts for migration, package manifests, and
+  maintainer tooling
 - `tests/`: executable fixtures for success and failure cases
 - `spec/`: formal-spec skeleton aligned with the implementation
 
@@ -93,8 +100,9 @@ Run commands through the repository-local launcher:
 ./veriqen benchmark gate --baseline baseline-performance.json --profile default --format json
 ./veriqen inspect workspace examples --format json
 ./veriqen query release-index --format json
-./veriqen query release-pair --from 0.0.9-dev --to 0.1.0-dev --format json
-./veriqen query release-gate examples --from 0.0.9-dev --to 0.1.0-dev --format json
+./veriqen query release-pair --from 0.1.0-dev --to 0.2.0-dev --format json
+./veriqen query release-gate examples --from 0.1.0-dev --to 0.2.0-dev --format json
+./veriqen query package examples --format json
 ./veriqen query entity workspace::migration-policy --format json
 ./veriqen query pass-contract migration.apply --format json
 ./veriqen query validation package-graph-check --format json
@@ -103,18 +111,18 @@ Run commands through the repository-local launcher:
 ./veriqen query behavior-regression behavior.example-string-io --format json
 ./veriqen query invariant migration.plan-assumptions-replay-safe --format json
 ./veriqen query unsafe-boundary boundary::workspace-manifest-filesystem --format json
-./veriqen query impact workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
-./veriqen compat diff --from 0.0.9-dev --to 0.1.0-dev --format json
-./veriqen migrate status examples --from 0.0.9-dev --to 0.1.0-dev --format json
-./veriqen migrate plan examples --from 0.0.9-dev --to 0.1.0-dev --format json
-./veriqen migrate explain workspace::migration-policy --from 0.0.9-dev --to 0.1.0-dev --format json --target examples
+./veriqen query impact workspace::migration-policy --from 0.1.0-dev --to 0.2.0-dev --format json --target examples
+./veriqen compat diff --from 0.1.0-dev --to 0.2.0-dev --format json
+./veriqen migrate status examples --from 0.1.0-dev --to 0.2.0-dev --format json
+./veriqen migrate plan examples --from 0.1.0-dev --to 0.2.0-dev --format json
+./veriqen migrate explain workspace::migration-policy --from 0.1.0-dev --to 0.2.0-dev --format json --target examples
 ./veriqen migrate apply examples --plan migration-plan.json --format json
 ./veriqen migrate validate examples --plan migration-plan.json --format json
 ./veriqen eval confusion corpus --format json
 ./veriqen eval confusion score confusion-predictions.json --format json
 ./veriqen eval confusion gate confusion-predictions.json --profile small --format json
 ./veriqen release validate-workspace examples --from 0.1.0-dev --to 0.1.0-dev --format json
-./veriqen release validate-artifact compiler/src/main/resources/veriqen/releases/0.0.9-dev--0.1.0-dev.json --format json
+./veriqen release validate-artifact compiler/src/main/resources/veriqen/releases/0.1.0-dev--0.2.0-dev.json --format json
 ./veriqen release validate-index compiler/src/main/resources/veriqen/releases/index.json --format json
 ```
 
@@ -128,16 +136,24 @@ sbt "runMain veriqen.Main inspect workspace examples --format json"
 The repository-local launcher serializes `sbt runMain` with a project-local lock so that
 multiple AI workers can issue JSON CLI queries without racing the build tool.
 
-Bootstrap note: migration commands currently support only seeded release pairs from the
-bootstrap registry, including `0.0.9-dev -> 0.1.0-dev` and `0.1.0-dev -> 0.1.0-dev`.
+Bootstrap note: migration commands currently support seeded release pairs from the
+bootstrap registry, including `0.0.9-dev -> 0.1.0-dev`, `0.1.0-dev -> 0.2.0-dev`, and
+`0.2.0-dev -> 0.2.0-dev`.
 
 `migrate apply` now writes or updates a workspace-level `veriqen-workspace.json` file.
 Review-required and blocked migration obligations can then be completed by editing that
 manifest before rerunning `migrate validate`.
 
-The bootstrap migration loop now also includes one real deterministic source rewrite:
-legacy `effect [` clauses can be migrated to canonical `effects [` clauses before
-validation.
+Workspaces can also opt into a package-level surface through `veriqen-package.json`.
+That manifest currently models the minimal direct dependency graph needed for staged
+rollouts: package name, package version, and local dependency paths with optional version
+requirements. `query package`, `inspect workspace`, `migrate status`, and
+`query release-gate` now all expose that same package-graph state so release readiness
+does not silently ignore dependency drift.
+
+The bootstrap migration loop now also includes real deterministic source rewrites:
+legacy `effect [` clauses can be migrated to canonical `effects [` clauses, and legacy
+`def` declarations can be migrated to canonical `fn` declarations before validation.
 
 Language-core note: maintenance substrate work is not the whole project. The bootstrap
 implementation now also ratchets the actual language core forward through canonical
@@ -146,7 +162,8 @@ first-class `fn` literals with lexical closure capture, static match exhaustiven
 checks for `Bool`, `Unit`, and enum constructor coverage, basic unreachable match-case
 rejection for catch-all, duplicate `Int` literals, and irrefutably covered branches,
 rejection of local binder conflicts for parameters / block locals / pattern bindings,
-open-domain `match` rejection unless a top-level catch-all is present, and minimal
+open-domain `match` rejection unless a top-level catch-all is present, finite enum-field
+match exhaustiveness / reachability over closed domains such as `Option[Bool]`, and minimal
 multi-file module loading through explicit sibling `use` declarations.
 
 Bootstrap module note: `use helper` resolves to a sibling `helper.veri` file. The current
@@ -161,14 +178,35 @@ fingerprints, so replay safety extends to source rewrites as well as metadata up
 Release metadata is no longer loaded from a single seeded resource alone. The bootstrap
 registry now reads an indexed release-artifact manifest, which widens the canonical path
 for adding more release pairs without hardcoding each transition in Scala.
+Automatic and review-tracked migration runtime behavior is also now bound through a
+registered handler registry rather than ad hoc loader-side binding maps, so adding a new
+release pair does not require editing hardcoded runtime lookup tables.
 The CLI can now also query a concrete release pair directly and validate local release
 artifacts / release indexes as machine-readable maintenance inputs.
 `query release-index` exposes the canonical registry resource plus the currently loaded
 release-pair artifact references, so an AI maintainer can see what the registry contains
 before choosing a pair-specific path.
+It now also carries per-pair `compatibility_summary` and `action_mode_summary`, so the
+index itself already shows which transitions are review-heavy, fully automatic, or
+blocked before the maintainer drills into a specific release pair.
+That summary surface now also includes `entity_kind_summary`, `action_layer_summary`,
+`preservation_claim_summary`, and `validation_requirement_summary`, so maintainers can
+see whether a transition is mostly syntax churn, workspace policy work, source rewrites,
+or contract-oriented review before reading the full arrays.
+`release validate-artifact` and `release validate-index` now emit that same summary
+vocabulary too, so validation output and query output can be compared without translating
+between different JSON shapes.
 Release artifact validation now also rejects duplicate semantic-change / action /
 review-site ids plus dangling action or review-site entity references, so broken
 registry metadata fails early instead of leaking ambiguous state into maintainer queries.
+
+`migrate explain` / `entity-compatibility` responses now also surface the release
+artifact's `entity_kind`, `preservation_claim`, `preserved_invariants`,
+`new_obligations`, and validation details, so maintainers do not have to jump to the full
+impact summary just to recover the basic compatibility contract for one entity.
+Conversely, `query impact` now also carries those same release-contract fields, so the
+maintainer-facing impact path no longer drops basic migration semantics while adding pass,
+invariant, and unsafe-boundary context.
 
 The bootstrap toolchain now also exposes a first `eval confusion` harness that emits a
 built-in task corpus and scores model predictions for language identification,
@@ -180,14 +218,19 @@ can distinguish "the eval ran and failed policy" from ordinary CLI/runtime error
 The bootstrap performance loop now also exposes `benchmark envelope --format json`, which
 reports a machine-readable compile/run baseline for a small built-in suite. This is not a
 native-backend benchmark yet; it is the first structured measurement surface for the
-fast-first performance policy. `benchmark compare` and `benchmark gate` can now compare a
-fresh run against a saved baseline report and emit machine-readable regression / gate
-results.
+current interpreter-first performance policy. Reports now carry explicit `backend_kind`
+and `backend_policy` fields so release gates and saved baselines do not overclaim native
+capabilities that do not exist yet. `benchmark compare` and `benchmark gate` can now
+compare a fresh run against a saved baseline report and emit machine-readable regression /
+gate results.
 
 Release gating now consumes that same performance machinery through release-pair baseline
 artifacts. `query release-pair` exposes the saved `performance_baseline` and
 `performance_profile`, and `query release-gate` embeds the corresponding
 `performance_gate` result in the readiness decision.
+`query release-gate` now also carries the pair's `transition_summary`, so a maintainer
+evaluating one workspace can still see the release shape and migration burden without
+making a second `query release-pair` call first.
 
 Release artifacts now also carry explicit `validation.required_validations` lists. That
 means the release pair itself states which validation ids belong to its acceptance
@@ -268,6 +311,11 @@ For command-oriented release gating, `release validate-workspace` wraps the same
 artifact-driven release gate in a pass/fail envelope. The launcher exits with status `4`
 when that workspace validation fails, so CI or AI maintainer workflows can treat release
 readiness as an executable gate instead of a read-only query.
+
+That gate is now dependency-aware at the package level too. If a declared dependency is
+still on an older toolchain version, `query release-gate` reports a concrete
+`package::dependency-graph` blocker unless the workspace has explicitly chosen staged
+mixed-version rollout via `mixed_version_policy = "allow"`.
 
 ## Working thesis
 

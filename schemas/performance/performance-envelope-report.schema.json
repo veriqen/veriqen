@@ -10,7 +10,8 @@
     "suite_id",
     "toolchain_version",
     "profile",
-    "default_native_policy",
+    "backend_kind",
+    "backend_policy",
     "notes",
     "workloads",
     "summary"
@@ -31,7 +32,10 @@
     "profile": {
       "type": "string"
     },
-    "default_native_policy": {
+    "backend_kind": {
+      "type": "string"
+    },
+    "backend_policy": {
       "type": "string"
     },
     "notes": {

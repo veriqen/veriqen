@@ -41,9 +41,9 @@ object Parser:
         case Def =>
           Left(
             VeriqenError(
-              "parse.legacy-def-keyword",
+              SyntaxPolicy.LegacyFunctionKeywordDiagnosticCode,
               ErrorCategory.Parse,
-              "Use `fn` instead of `def` for function declarations.",
+              SyntaxPolicy.LegacyFunctionKeywordDiagnosticMessage,
               Some(current.span)
             )
           )

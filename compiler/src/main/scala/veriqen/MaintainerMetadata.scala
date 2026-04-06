@@ -145,40 +145,40 @@ object MaintainerMetadata:
       ValidationRecord(
         id = "package-graph-check",
         validationKind = "workspace-policy",
-        summary = "The workspace declares package-graph migration policy strongly enough for staged upgrades and release gating.",
+        summary = "The workspace declares package-graph migration policy strongly enough that declared package dependencies are either upgraded to the target release or explicitly admitted by staged rollout policy.",
         checkedBy = List("migration.validate"),
-        satisfiedWhen = List("workspace migration policy is declared in the workspace manifest"),
-        typicalFailureModes = List("missing migration policy", "staged rollout policy still ambiguous")
+        satisfiedWhen = List("workspace migration policy is declared and every declared package dependency is either on the target toolchain or explicitly covered by mixed-version policy"),
+        typicalFailureModes = List("missing migration policy", "dependency package has not been upgraded", "staged rollout policy still ambiguous")
       ),
       ValidationRecord(
         id = "workspace-migration-policy",
         validationKind = "workspace-check",
-        summary = "Concrete package-graph check that verifies `veriqen-workspace.json` declares a migration policy.",
+        summary = "Concrete package-graph check that verifies `veriqen-workspace.json` declares a migration policy and that the current package dependency graph is acceptable for the target release.",
         checkedBy = List("migration.validate"),
-        satisfiedWhen = List("workspace manifest contains `migration_policy` with an allowed value"),
-        typicalFailureModes = List("missing migration policy", "invalid migration policy value")
+        satisfiedWhen = List("workspace manifest contains `migration_policy` with an allowed value and any declared package dependencies satisfy target-release coordination"),
+        typicalFailureModes = List("missing migration policy", "invalid migration policy value", "dependency package is still on a different toolchain without staged allowance")
       ),
       ValidationRecord(
         id = "compile-latency-check",
         validationKind = "performance-budget",
-        summary = "Benchmark results confirm the default native profile stays fast enough for iterative development and preserves a Go-like feedback loop for the benchmarked scale classes.",
+        summary = "Benchmark results confirm the current interpreter-first maintenance loop stays fast enough for iterative development and preserves a Go-like feedback loop for the benchmarked bootstrap scale classes.",
         checkedBy = List("benchmark.performance-envelope"),
         satisfiedWhen = List(
-          "default-profile check/build latency remains within the current compile budget on the reference benchmark suite"
+          "the current backend remains within the compile-latency budget on the reference benchmark suite"
         ),
         typicalFailureModes = List(
-          "default profile regresses beyond compile budget",
-          "optimization work is performed unconditionally in the default build",
+          "current backend regresses beyond compile budget",
+          "backend selection or execution mode adds avoidable latency to the maintenance loop",
           "cold-start overhead dominates the edit-build-check loop"
         )
       ),
       ValidationRecord(
         id = "runtime-envelope-check",
         validationKind = "performance-budget",
-        summary = "Benchmark results confirm native artifacts remain within the practical execution envelope promised by the current release profiles.",
+        summary = "Benchmark results confirm the current execution backend remains within the practical bootstrap runtime envelope while future native-backend targets stay explicitly aspirational.",
         checkedBy = List("benchmark.performance-envelope"),
-        satisfiedWhen = List("default and optimized native profiles both report runtime metrics for the benchmark suite"),
-        typicalFailureModes = List("native runtime regressions", "optimized profile stops delivering meaningful speedups")
+        satisfiedWhen = List("the current benchmark backend reports runtime metrics for the benchmark suite without overstating native availability"),
+        typicalFailureModes = List("runtime regressions in the current backend", "performance metadata claims native guarantees that the implementation does not yet provide")
       )
     ).map(record => record.id -> record).toMap
 
@@ -199,7 +199,8 @@ object MaintainerMetadata:
         checkedBy = List("parser.parse-module", "docs.syntax-distinctiveness"),
         relatedPasses = List("parser.parse-module", "migration.apply"),
         relatedEntities = List(
-          "syntax::function-declaration-keyword",
+          SyntaxPolicy.FunctionKeywordEntityId,
+          SourceMigration.CanonicalEffectKeywordEntityId,
           "syntax::module-use-keyword",
           "syntax::model-disambiguation-markers"
         )
@@ -229,12 +230,20 @@ object MaintainerMetadata:
         relatedEntities = Nil
       ),
       InvariantRecord(
+        id = SyntaxPolicy.FunctionKeywordInvariantId,
+        subsystem = "parser",
+        summary = "Function declarations use the canonical `fn` keyword, and legacy `def` declarations remain machine-identifiable migration inputs rather than silently accepted parser surface.",
+        checkedBy = List("parser.parse-module", "migration.apply"),
+        relatedPasses = List("parser.parse-module", "migration.apply"),
+        relatedEntities = List(SyntaxPolicy.LegacyFunctionKeywordEntityId, SyntaxPolicy.FunctionKeywordEntityId)
+      ),
+      InvariantRecord(
         id = "parse.effect-clause-keyword-canonical",
         subsystem = "parser",
         summary = "Function effect clauses use the canonical `effects` keyword in bootstrap surface syntax.",
         checkedBy = List("parser.parse-module", "migration.apply"),
         relatedPasses = List("parser.parse-module", "migration.apply"),
-        relatedEntities = List(SourceMigration.LegacyEffectKeywordEntityId)
+        relatedEntities = List(SourceMigration.LegacyEffectKeywordEntityId, SourceMigration.CanonicalEffectKeywordEntityId)
       ),
       InvariantRecord(
         id = "migration.review-sites-explicit",
@@ -252,6 +261,7 @@ object MaintainerMetadata:
         relatedPasses = List("migration.plan", "migration.apply", "migration.validate"),
         relatedEntities = List(
           SourceMigration.LegacyEffectKeywordEntityId,
+          SyntaxPolicy.LegacyFunctionKeywordEntityId,
           "workspace::toolchain-version-pin",
           "workspace::migration-policy",
           "workspace::mixed-version-policy"
@@ -260,7 +270,7 @@ object MaintainerMetadata:
       InvariantRecord(
         id = "performance.compile-feedback-loop",
         subsystem = "performance",
-        summary = "Default compile latency remains low enough that the edit-build-check loop stays credible against Go-like feedback loops for the benchmarked scale classes.",
+        summary = "Current compile latency remains low enough that the edit-build-check loop stays credible against Go-like feedback loops for the benchmarked bootstrap scale classes.",
         checkedBy = List("benchmark.performance-envelope", "docs.performance-envelope"),
         relatedPasses = List("benchmark.performance-envelope"),
         relatedEntities = List("toolchain::compile-latency-budget")
@@ -268,7 +278,7 @@ object MaintainerMetadata:
       InvariantRecord(
         id = "performance.native-defaults-fast",
         subsystem = "performance",
-        summary = "Default native compilation prioritizes fast compilation with only minimal optimization; heavier native optimization remains opt-in instead of taxing every build.",
+        summary = "Performance metadata stays honest about the current interpreter-first backend while preserving the long-term policy that future native defaults should stay fast-first and heavier optimization should remain opt-in.",
         checkedBy = List("benchmark.performance-envelope", "docs.performance-envelope"),
         relatedPasses = List("benchmark.performance-envelope"),
         relatedEntities = List("toolchain::compile-latency-budget", "runtime::execution-envelope")
@@ -286,10 +296,11 @@ object MaintainerMetadata:
         guarantees = List(
           "brace-delimited syntax is parsed deterministically",
           "canonical `fn` declarations stay distinguishable from nearby Scala-family syntax",
+          "legacy `def` declarations fail with a stable machine-readable diagnostic until a registered source migration rewrites them",
           "direct module dependencies are surfaced as explicit `use` declarations",
           "all AST nodes retain source spans for diagnostics and inspection"
         ),
-        invariants = List("parse.brace-structured-syntax", "syntax.model-disambiguation-visible", "module.direct-imports-explicit"),
+        invariants = List("parse.brace-structured-syntax", SyntaxPolicy.FunctionKeywordInvariantId, "syntax.model-disambiguation-visible", "module.direct-imports-explicit"),
         requiredRegressions = List("parser/brace-module", "parser/fn-declaration", "parser/match-expr", "parser/use-declaration")
       ),
       PassContractRecord(
@@ -366,7 +377,7 @@ object MaintainerMetadata:
         outputs = List("migration-plan"),
         guarantees = List(
           "workspace assumptions are embedded in the plan",
-          "source fingerprints and allowed deterministic post-action hashes are embedded in the plan",
+          "source fingerprints and allowed deterministic post-action hashes are embedded in the plan for every registered source rewrite",
           "review-required obligations remain explicit"
         ),
         invariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
@@ -379,7 +390,7 @@ object MaintainerMetadata:
         inputs = List("migration-plan", "workspace-manifest"),
         outputs = List("migration-report", "updated-workspace-manifest"),
         guarantees = List(
-          "automatic actions can be replayed safely",
+          "registered automatic actions can be replayed safely",
           "already satisfied plans produce a structured no-op result"
         ),
         invariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
@@ -401,11 +412,11 @@ object MaintainerMetadata:
       PassContractRecord(
         id = "benchmark.performance-envelope",
         subsystem = "performance",
-        summary = "Measures compile-latency and execution envelopes for the default and optional native profiles against the current benchmark suite.",
+        summary = "Measures compile-latency and execution envelopes for the current backend while preserving explicit room for future native profiles in the same report shape.",
         inputs = List("benchmark-workloads", "toolchain-profile", "reference-hardware-class"),
         outputs = List("performance-report"),
         guarantees = List(
-          "default and heavier-optimization profiles are reported separately",
+          "the report names the active backend kind explicitly",
           "compile latency and runtime measurements stay tied to explicit benchmark workloads"
         ),
         invariants = List("performance.compile-feedback-loop", "performance.native-defaults-fast"),
@@ -428,14 +439,38 @@ object MaintainerMetadata:
         requiredValidations = List("typecheck")
       ),
       EntityRecord(
-        id = "syntax::function-declaration-keyword",
+        id = SourceMigration.CanonicalEffectKeywordEntityId,
+        entityKind = "syntax",
+        subsystem = "parser",
+        summary = "Canonical effect-clause keyword for bootstrap Veriqen signatures. Function effect clauses use `effects [...]` rather than the legacy `effect [...]` surface.",
+        sourceOfTruth = "surface syntax + parser + migration registry",
+        effects = Nil,
+        relatedInvariants = List("parse.effect-clause-keyword-canonical", "syntax.model-disambiguation-visible"),
+        relatedPasses = List("parser.parse-module", "migration.apply"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("typecheck")
+      ),
+      EntityRecord(
+        id = SyntaxPolicy.LegacyFunctionKeywordEntityId,
+        entityKind = "syntax",
+        subsystem = "parser",
+        summary = "Legacy surface keyword form for function declarations. `def` declarations are rejected by the parser and should be rewritten to canonical `fn` declarations before validation.",
+        sourceOfTruth = "surface syntax + parser diagnostic + migration registry",
+        effects = Nil,
+        relatedInvariants = List("parse.brace-structured-syntax", SyntaxPolicy.FunctionKeywordInvariantId),
+        relatedPasses = List("parser.parse-module", "migration.apply"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("typecheck")
+      ),
+      EntityRecord(
+        id = SyntaxPolicy.FunctionKeywordEntityId,
         entityKind = "syntax",
         subsystem = "parser",
         summary = "Canonical Veriqen function declarations use the `fn` keyword in brace-bodied forms such as `fn main(): Int { ... }`; legacy surface `def` syntax is rejected by the parser.",
         sourceOfTruth = "surface syntax + parser + examples",
         effects = Nil,
-        relatedInvariants = List("parse.brace-structured-syntax", "syntax.model-disambiguation-visible"),
-        relatedPasses = List("parser.parse-module"),
+        relatedInvariants = List("parse.brace-structured-syntax", SyntaxPolicy.FunctionKeywordInvariantId, "syntax.model-disambiguation-visible"),
+        relatedPasses = List("parser.parse-module", "migration.apply"),
         unsafeBoundaries = Nil,
         requiredValidations = List("typecheck")
       ),
@@ -504,10 +539,34 @@ object MaintainerMetadata:
         requiredValidations = List("manual-review")
       ),
       EntityRecord(
+        id = "package::manifest",
+        entityKind = "package",
+        subsystem = "ecosystem",
+        summary = "Package-level manifest that declares package identity, version, and direct dependency edges for dependency-aware maintenance.",
+        sourceOfTruth = "package-manifest",
+        effects = Nil,
+        relatedInvariants = List("migration.plan-assumptions-replay-safe"),
+        relatedPasses = List("migration.validate", "query.package"),
+        unsafeBoundaries = Nil,
+        requiredValidations = List("package-graph-check")
+      ),
+      EntityRecord(
+        id = "package::dependency-graph",
+        entityKind = "package",
+        subsystem = "ecosystem",
+        summary = "Direct package dependency graph used to decide whether a workspace can advance to a target release immediately or only through staged rollout.",
+        sourceOfTruth = "package-manifest + workspace-manifest",
+        effects = Nil,
+        relatedInvariants = List("migration.review-sites-explicit", "migration.plan-assumptions-replay-safe"),
+        relatedPasses = List("migration.status", "migration.validate", "query.package", "query.release-gate"),
+        unsafeBoundaries = List("boundary::workspace-manifest-filesystem"),
+        requiredValidations = List("package-graph-check")
+      ),
+      EntityRecord(
         id = "toolchain::compile-latency-budget",
         entityKind = "performance-budget",
         subsystem = "toolchain",
-        summary = "Current fast-compilation envelope for the default native profile. Veriqen should stay fast enough for iterative development, and the default path is intentionally kept close to a Go-like feedback loop rather than a max-optimization pipeline.",
+        summary = "Current fast-compilation envelope for the interpreter-first bootstrap backend. Veriqen should stay fast enough for iterative development now, while future native defaults remain a stated target rather than an implicit promise.",
         sourceOfTruth = "performance envelope policy + benchmark reports",
         effects = Nil,
         relatedInvariants = List("performance.compile-feedback-loop", "performance.native-defaults-fast"),
@@ -519,7 +578,7 @@ object MaintainerMetadata:
         id = "runtime::execution-envelope",
         entityKind = "performance-budget",
         subsystem = "runtime",
-        summary = "Practical execution-speed envelope for native artifacts. Default native compilation may use only minimal optimization, while heavier optimization stays opt-in when runtime wins justify the extra compile cost.",
+        summary = "Practical execution-speed envelope for the current bootstrap backend. Runtime reports must stay honest about the interpreter-first implementation while keeping the future native fast-default / opt-in-optimization policy visible.",
         sourceOfTruth = "performance envelope policy + benchmark reports",
         effects = Nil,
         relatedInvariants = List("performance.native-defaults-fast"),
@@ -648,6 +707,28 @@ object MaintainerMetadata:
         validationRecords
           .get(id)
           .toRight(maintainerError("maintainer.unknown-validation", s"Unknown validation '$id'"))
+          .map(acc :+ _)
+      case (left @ Left(_), _) =>
+        left
+    }
+
+  def validateInvariantIds(ids: List[String]): Either[VeriqenError, List[InvariantRecord]] =
+    ids.foldLeft[Either[VeriqenError, List[InvariantRecord]]](Right(Nil)) {
+      case (Right(acc), id) =>
+        invariantRecords
+          .get(id)
+          .toRight(maintainerError("maintainer.unknown-invariant", s"Unknown invariant '$id'"))
+          .map(acc :+ _)
+      case (left @ Left(_), _) =>
+        left
+    }
+
+  def validateEntityIds(ids: List[String]): Either[VeriqenError, List[EntityRecord]] =
+    ids.foldLeft[Either[VeriqenError, List[EntityRecord]]](Right(Nil)) {
+      case (Right(acc), id) =>
+        entityRecords
+          .get(id)
+          .toRight(maintainerError("maintainer.unknown-entity", s"Unknown maintainer entity '$id'"))
           .map(acc :+ _)
       case (left @ Left(_), _) =>
         left
