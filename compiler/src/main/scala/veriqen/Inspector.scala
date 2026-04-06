@@ -195,6 +195,14 @@ object Inspector:
           "right" -> exprToJson(right),
           "span" -> span.toJson
         )
+      case IfExpr(condition, thenBranch, elseBranch, span) =>
+        Json.obj(
+          "node" -> Json.str("if"),
+          "condition" -> exprToJson(condition),
+          "thenBranch" -> exprToJson(thenBranch),
+          "elseBranch" -> exprToJson(elseBranch),
+          "span" -> span.toJson
+        )
       case BlockExpr(statements, result, span) =>
         Json.obj(
           "node" -> Json.str("block"),

@@ -54,6 +54,12 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"fn_literal","result":"42","output":[]}""")
   }
 
+  test("if expressions run end-to-end") {
+    val result = Main.dispatch(List("run", ok("if_expr").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"if_expr","result":"42","output":[]}""")
+  }
+
   test("closures capture surrounding local values") {
     val result = Main.dispatch(List("run", ok("closure_capture").toString))
     assert(result.isRight)
@@ -132,6 +138,18 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(""""params":[{"name":"value""""))
   }
 
+  test("inspect ast exposes if nodes") {
+    val result = Main.dispatch(List("inspect", ok("if_expr").toString, "--stage", "ast", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains(""""node":"if""""))
+    assert(json.contains(""""condition":{"node":"bool""""))
+    assert(json.contains(""""thenBranch":{"node":"block""""))
+    assert(json.contains(""""elseBranch":{"node":"block""""))
+    assert(json.contains(""""value":42"""))
+    assert(json.contains(""""value":0"""))
+  }
+
   test("inspect ast exposes use declarations") {
     val workspace = createImportedWorkspace()
     val result = Main.dispatch(List("inspect", workspace.resolve("main.veri").toString, "--stage", "ast", "--format", "json"))
@@ -167,6 +185,45 @@ class VeriqenSuite extends munit.FunSuite:
     val error = result.swap.toOption.get.toJson.render
     assert(error.contains("type.unification-failed"))
     assert(error.contains("\"category\":\"type\""))
+  }
+
+  test("if conditions must be Bool") {
+    val source = Files.createTempFile("veriqen-bad-if-condition-", ".veri")
+    source.toFile.deleteOnExit()
+    Files.writeString(
+      source,
+      """fn main(): Int {
+        |  if 1 { 42 } else { 0 }
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(List("check", source.toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unification-failed"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Bool"))
+  }
+
+  test("if branches must agree on type") {
+    val source = Files.createTempFile("veriqen-bad-if-branches-", ".veri")
+    source.toFile.deleteOnExit()
+    Files.writeString(
+      source,
+      """fn main(): Int {
+        |  if true { 42 } else { false }
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(List("check", source.toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unification-failed"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Bool"))
+    assert(error.contains("Int"))
   }
 
   test("undeclared effects are rejected") {

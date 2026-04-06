@@ -146,6 +146,22 @@ object Interpreter:
             rightValue <- eval(right, locals)
             result <- evalBinary(op, leftValue, rightValue)
           yield result
+        case TypedIf(condition, thenBranch, elseBranch, _, _, _) =>
+          for
+            conditionValue <- eval(condition, locals)
+            result <- conditionValue match
+              case BoolValue(true) => eval(thenBranch, locals)
+              case BoolValue(false) => eval(elseBranch, locals)
+              case other =>
+                Left(
+                  VeriqenError(
+                    "runtime.invalid-if-condition",
+                    ErrorCategory.Runtime,
+                    s"If condition evaluated to non-Bool value '${other.render}'",
+                    None
+                  )
+                )
+          yield result
         case TypedBlock(statements, result, _, _, _) =>
           evalBlock(statements, result, locals)
         case TypedMatch(scrutinee, cases, _, _, _) =>

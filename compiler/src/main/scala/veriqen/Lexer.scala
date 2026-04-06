@@ -3,6 +3,8 @@ package veriqen
 sealed trait TokenKind
 
 object TokenKind:
+  case object If extends TokenKind
+  case object Else extends TokenKind
   case object Fn extends TokenKind
   case object Def extends TokenKind
   case object Use extends TokenKind
@@ -224,6 +226,8 @@ object Lexer:
         advance()
       val text = builder.result()
       val kind = text match
+        case "if" => TokenKind.If
+        case "else" => TokenKind.Else
         case "fn" => TokenKind.Fn
         case "def" => TokenKind.Def
         case "use" => TokenKind.Use
