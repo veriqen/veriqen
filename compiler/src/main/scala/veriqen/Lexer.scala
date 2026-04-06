@@ -32,6 +32,10 @@ object TokenKind:
   case object Plus extends TokenKind
   case object Minus extends TokenKind
   case object Star extends TokenKind
+  case object Less extends TokenKind
+  case object LessEqual extends TokenKind
+  case object Greater extends TokenKind
+  case object GreaterEqual extends TokenKind
   case object DoubleEquals extends TokenKind
   case object Semicolon extends TokenKind
   case object Newline extends TokenKind
@@ -84,6 +88,22 @@ object Lexer:
             tokens += single(TokenKind.Plus)
           case '*' =>
             tokens += single(TokenKind.Star)
+          case '<' =>
+            val start = pos
+            advance()
+            if peek('=') then
+              advance()
+              tokens += Token(TokenKind.LessEqual, "<=", Span(start, pos))
+            else
+              tokens += Token(TokenKind.Less, "<", Span(start, pos))
+          case '>' =>
+            val start = pos
+            advance()
+            if peek('=') then
+              advance()
+              tokens += Token(TokenKind.GreaterEqual, ">=", Span(start, pos))
+            else
+              tokens += Token(TokenKind.Greater, ">", Span(start, pos))
           case '-' =>
             tokens += single(TokenKind.Minus)
           case '=' =>

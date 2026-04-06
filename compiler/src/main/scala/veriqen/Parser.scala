@@ -254,7 +254,10 @@ object Parser:
       }
 
     private def parseEquality(): Either[VeriqenError, Expr] =
-      parseBinary(parseAddition, Set(DoubleEquals))
+      parseBinary(parseComparison, Set(DoubleEquals))
+
+    private def parseComparison(): Either[VeriqenError, Expr] =
+      parseBinary(parseAddition, Set(Less, LessEqual, Greater, GreaterEqual))
 
     private def parseAddition(): Either[VeriqenError, Expr] =
       parseBinary(parseMultiplication, Set(Plus, Minus))

@@ -60,6 +60,12 @@ class VeriqenSuite extends munit.FunSuite:
     assertEquals(result.toOption.get.render, """{"status":"ok","module":"if_expr","result":"42","output":[]}""")
   }
 
+  test("int comparison operators run end-to-end") {
+    val result = Main.dispatch(List("run", ok("int_comparison").toString))
+    assert(result.isRight)
+    assertEquals(result.toOption.get.render, """{"status":"ok","module":"int_comparison","result":"42","output":[]}""")
+  }
+
   test("closures capture surrounding local values") {
     val result = Main.dispatch(List("run", ok("closure_capture").toString))
     assert(result.isRight)
@@ -150,6 +156,16 @@ class VeriqenSuite extends munit.FunSuite:
     assert(json.contains(""""value":0"""))
   }
 
+  test("inspect ast exposes comparison operators") {
+    val result = Main.dispatch(List("inspect", ok("int_comparison").toString, "--stage", "ast", "--format", "json"))
+    assert(result.isRight)
+    val json = result.toOption.get.render
+    assert(json.contains(""""op":"<""""))
+    assert(json.contains(""""op":"<=""""))
+    assert(json.contains(""""op":">""""))
+    assert(json.contains(""""op":">=""""))
+  }
+
   test("inspect ast exposes use declarations") {
     val workspace = createImportedWorkspace()
     val result = Main.dispatch(List("inspect", workspace.resolve("main.veri").toString, "--stage", "ast", "--format", "json"))
@@ -224,6 +240,26 @@ class VeriqenSuite extends munit.FunSuite:
     assert(error.contains("\"category\":\"type\""))
     assert(error.contains("Bool"))
     assert(error.contains("Int"))
+  }
+
+  test("comparison operators require Int operands") {
+    val source = Files.createTempFile("veriqen-bad-comparison-", ".veri")
+    source.toFile.deleteOnExit()
+    Files.writeString(
+      source,
+      """fn main(): Bool {
+        |  true < false
+        |}
+        |""".stripMargin
+    )
+
+    val result = Main.dispatch(List("check", source.toString))
+    assert(result.isLeft)
+    val error = result.swap.toOption.get.toJson.render
+    assert(error.contains("type.unification-failed"))
+    assert(error.contains("\"category\":\"type\""))
+    assert(error.contains("Int"))
+    assert(error.contains("Bool"))
   }
 
   test("undeclared effects are rejected") {

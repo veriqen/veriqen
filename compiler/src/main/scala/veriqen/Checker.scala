@@ -570,6 +570,11 @@ object Checker:
               _ <- ctx.unify(l.expr.tpe, IntType, left.span)
               _ <- ctx.unify(r.expr.tpe, IntType, right.span)
             yield IntType
+          case "<" | "<=" | ">" | ">=" =>
+            for
+              _ <- ctx.unify(l.expr.tpe, IntType, left.span)
+              _ <- ctx.unify(r.expr.tpe, IntType, right.span)
+            yield BoolType
           case "==" =>
             for
               _ <- ctx.unify(l.expr.tpe, r.expr.tpe, span)
